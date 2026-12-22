@@ -1,0 +1,12 @@
+node_modules/
+lib/
+coverage/
+*.tsbuildinfo
+*.log
+.env
+.env.*
+!.env.example
+.dsh/
+.build/
+DerivedData/
+.DS_Store

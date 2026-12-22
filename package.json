@@ -1,0 +1,44 @@
+{
+  "name": "dsh-freedive",
+  "version": "0.1.0-preview.1",
+  "description": "freedive — real-time guidance and collaborative desktop interaction for DSH NEXT",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "build:windows": "npm run build && node native/windows/build.mjs",
+    "build:freedive": "npm run build && sh native/build-switch.sh && swift build --package-path native --product Freedive -j 1",
+    "freedive": "node lib/standalone/main.js",
+    "dev": "tsc -p tsconfig.json --watch",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test tests/*.test.mjs",
+    "verify:lean": "node formal/check.mjs"
+  },
+  "type": "module",
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "4.2.1"
+  },
+  "private": true,
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.2.1",
+    "@deepseek-ai/dsh": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-connection": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-ui-settings": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-computer-use": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-experimental-speech-to-text": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-http-proxy": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-user-approval": "0.3.0-rc.3",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.2",
+    "react": "19.3.1",
+    "typescript": "6.0.3",
+    "undici": "8.12.4"
+  }
+}
