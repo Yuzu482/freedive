@@ -92,3 +92,7 @@ npm run freedive -- --practice
 ## 文档
 
 [macOS 指南](docs/resident.md) · [Windows 排查](docs/windows.md) · [进度与测试范围](docs/STATUS.md#zh) · [离线验证](formal/README.md) · [ASCII 标志](artwork/freedive.txt)
+
+## 许可证
+
+Freedive 采用 [MIT 许可证](LICENSE)。

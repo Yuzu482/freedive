@@ -92,3 +92,7 @@ We’re looking for collaborators to **test UIA on Windows**, reproduce **macOS 
 ## Documentation (Chinese)
 
 [macOS guide](docs/resident.md) · [Windows setup](docs/windows.md) · [Test coverage](docs/STATUS.md#en) · [Offline verification](formal/README.md) · [ASCII logo](artwork/freedive.txt)
+
+## License
+
+Freedive is licensed under the [MIT License](LICENSE).
