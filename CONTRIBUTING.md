@@ -6,6 +6,20 @@ welcome [Windows testing](https://github.com/Yuzu482/freedive/issues/1)
 and [macOS feedback](https://github.com/Yuzu482/freedive/issues/2).
 A reproducible failure is useful even without a patch.
 
+## AI-assisted contributions
+
+We welcome AI-assisted contributions. If you used AI to prepare a contribution,
+you must disclose that use in the PR description or, for a standalone issue,
+in the issue body. Name the tool and briefly describe what it helped with,
+including any code, tests, documentation or analysis. Keep prompts and private
+data out of the disclosure.
+
+You are responsible for reviewing the contribution and reporting what you
+verified. A short disclosure is enough.
+
+> I used Codex to draft the Windows test cases. I reviewed the diff and ran
+> the offline tests on macOS. I haven't tested on Windows.
+
 ## Reproduce Desktop CI
 
 Fork the repository, clone your fork and create a topic branch. Use the Node.js

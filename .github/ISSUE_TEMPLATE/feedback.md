@@ -18,3 +18,8 @@ title: ""
 **审批与核验 / Approval and verification**
 <!-- 获得批准、拒绝或停止后发生了什么？界面和助手报告是否一致？
 What happened after approval, rejection or cancellation? Did the UI match the report? -->
+
+**AI 辅助披露 / AI assistance**
+<!-- 欢迎使用 AI 辅助撰写或分析反馈。如有使用，须注明工具名称和辅助内容。请勿粘贴提示词或隐私数据。
+AI assistance is welcome. If you used AI to prepare this report, you must name
+the tool and describe what it helped with. Omit prompts and private data. -->

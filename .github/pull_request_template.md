@@ -2,6 +2,12 @@
 
 <!-- Link the issue and describe the user-visible effect. -->
 
+## AI assistance
+
+<!-- AI assistance is welcome. If you used AI, you must name the tool and
+describe what it helped with. Omit prompts and private data. If you used
+no AI, write "None". -->
+
 ## Verification
 
 <!-- List OS/architecture, commands, results, skips and any untested platform.
