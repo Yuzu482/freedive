@@ -1,0 +1,4 @@
+- insert:
+    - id: freedive-launcher
+      name: dsh-freedive
+      disabled: !!js "!ctx.get('profileContext')"

@@ -61,7 +61,7 @@ export function mount(ctx:Context,observe:typeof capture,transition?:Parameters<
       const access=await permission()
       if(!['ready','locked','permission'].includes(access))throw Error('helper-version')
       if(shutdown)return
-      if(mode==='panel')service=resident(observe,host.execute,send,host.journal,observe===capture?activate:transition)
+      if(mode==='panel'&&access==='ready')service=resident(observe,host.execute,send,host.journal,observe===capture?activate:transition)
       send({kind:'host',access,pooled:modelConnectionsActive(),mode})
     })()
     void starting.catch(error=>{

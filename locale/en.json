@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Freedive",
+    "description": "Open a desktop assistant with Control + Option + Space on Mac or Ctrl + Alt + Space on Windows. Requires NEXT 2.0.29-next and a local compiler. Review each action in the panel.",
+    "detail": "docs/NEXT.md"
+  }
+}

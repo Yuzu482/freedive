@@ -33,8 +33,9 @@ function installed(){
   throw invalid()
 }
 
-function stageProvider(home:string){
-  const source=installed()
+export type ManagedProfile={resources:string,credentials:string,sessions:string}
+
+function stageProvider(home:string,source=installed()){
   const file=openSync(join(source,'app.asar'),'r')
   try{
     const bytes=(position:number,size:number)=>{
@@ -104,7 +105,7 @@ function stageProvider(home:string){
   }finally{closeSync(file)}
 }
 
-export function createHome(check=false){
+export function createHome(check=false,managed?:ManagedProfile){
   if(windows?process.arch!=='x64':process.platform!=='darwin'||process.arch!=='arm64')throw invalid()
   for(const [name,version] of Object.entries({'@deepseek-ai/dsh':'0.3.0-rc.3','undici':'8.12.4'})){
     if(JSON.parse(readFileSync(join(root,'node_modules',name,'package.json'),'utf8')).version!==version)throw invalid()
@@ -112,12 +113,17 @@ export function createHome(check=false){
   for(const helper of [binary('Freedive'),binary('FreediveFocus')]){
     if(!existsSync(helper)||!windows&&!(statSync(helper).mode & 0o100))throw Error(windows?'请先运行 npm run build:windows':'请先运行 npm run build:freedive')
   }
-  const parent=join(root,'.build/freedive')
+  const parent=managed?.sessions??join(root,'.build/freedive')
   privateDir(parent)
-  if(realpathSync(parent)!==join(realpathSync(root),'.build/freedive'))throw Error('专用目录不能是符号链接。')
+  if(realpathSync(parent)!==(managed?.sessions??join(realpathSync(root),'.build/freedive')))throw Error('专用目录不能是符号链接。')
   const home=mkdtempSync(join(parent,check?'check-':'session-'))
   privateDir(join(home,'work'))
-  stageProvider(home)
+  stageProvider(home,managed?.resources)
+  // The managed audit directory lives outside the dependency cache. Resolve
+  // the provider's peer imports against this exact CLI, never a user project.
+  if(managed)for(const name of ['@deepseek-ai','zod']){
+    symlinkSync(join(root,'node_modules',name),join(home,'node_modules',name),windows?'junction':'dir')
+  }
   return home
 }
 
@@ -141,7 +147,7 @@ export function stagePractice(home:string){
   return file
 }
 
-export function profile(home:string,check:boolean,steps=false){
+export function profile(home:string,check:boolean,steps=false,credentials=join(homedir(),'.dsh')){
   const file=(p:string)=>JSON.stringify(join(root,'lib',p+'.js'))
   // Disable the one-shot driver itself. A UI request must never become
   // a second, unrestricted CLI prompt.
@@ -150,7 +156,7 @@ export function profile(home:string,check:boolean,steps=false){
 - id: credentials
   disabled: false
   config:
-    dshHome: ${JSON.stringify(check?home:join(homedir(),'.dsh'))}
+    dshHome: ${JSON.stringify(check?home:credentials)}
     watch: false
 - id: authorization
   disabled: false
@@ -207,9 +213,9 @@ ${steps?`    - id: early-registry
 `
 }
 
-export function launchSettings(home:string,check:boolean,steps=false){
+export function launchSettings(home:string,check:boolean,steps=false,managed?:ManagedProfile){
   const patch=join(home,'freedive.yml')
-  privateFile(patch,profile(home,check,steps))
+  privateFile(patch,profile(home,check,steps,managed?.credentials))
   const cwd=join(home,'work')
   const env:NodeJS.ProcessEnv={}
   // Retain the caller's network policy. Don't forward API keys, arbitrary
@@ -228,6 +234,6 @@ export function launchSettings(home:string,check:boolean,steps=false){
   }
   if(steps)env.FREEDIVE_BUTTON_STEPS='1'
   Object.assign(env,{HOME:home,DSH_HOME:home,PWD:cwd,FREEDIVE_DEDICATED_HOST:'1',FREEDIVE_RESIDENT:check?'check':'panel'})
-  return {cwd,env,cmd:join(root,windows?'node_modules/@deepseek-ai/dsh/lib/bin.js':'node_modules/.bin/dsh'),args:['headless','--patch',patch,'--json','--approval-policy','ask','freedive-resident'],
-    execArgv:['--import',windows?pathToFileURL(join(root,'lib/dedicated-host.js')).href:join(root,'lib/dedicated-host.js')]}
+  return {cwd,env,cmd:join(root,'node_modules/@deepseek-ai/dsh/lib/bin.js'),args:['headless','--patch',patch,'--json','--approval-policy','ask','freedive-resident'],
+    execArgv:['--import',pathToFileURL(join(root,'lib/dedicated-host.js')).href]}
 }

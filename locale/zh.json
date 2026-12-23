@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Freedive",
+    "description": "按 Control + Option + 空格（Windows 用 Ctrl + Alt + 空格）唤醒桌面助手，逐项确认操作。需要 NEXT 2.0.29-next 和本机编译工具。",
+    "detail": "docs/NEXT.md"
+  }
+}

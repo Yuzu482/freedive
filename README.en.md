@@ -3,7 +3,7 @@
 </p>
 <p align="center"><strong>Ask about the current window. Review each action before Freedive runs it.</strong></p>
 <p align="center">
-  <a href="README.md">简体中文</a> · <strong>English</strong> · <a href="#start">Clone & build</a> · <a href="docs/STATUS.md#en">Project status</a> · <a href="https://github.com/Yuzu482/freedive/issues/new/choose">Open an issue</a> · <a href="#join">Join us</a>
+  <a href="README.md">简体中文</a> · <strong>English</strong> · <a href="docs/NEXT.md#en">Install in NEXT</a> · <a href="#start">Clone & build</a> · <a href="docs/STATUS.md#en">Project status</a> · <a href="https://github.com/Yuzu482/freedive/issues/new/choose">Open an issue</a> · <a href="#join">Join us</a>
 </p>
 <p align="center">
   <img src="https://img.shields.io/badge/status-dev%20only-d97706?style=flat-square" alt="Development only">
@@ -16,7 +16,7 @@
 </p>
 
 > [!IMPORTANT]
-> **Development and testing only—no releases or prebuilt installers are available yet.** Clone the `main` branch and build locally.
+> **Source-only preview for development and testing.** Install from GitHub in NEXT or clone `main` and build locally. No releases or prebuilt installers are distributed.
 
 Freedive is a Chinese-language desktop assistant built on **DSH NEXT** and **DeepSeek Flash**. Press a shortcut to query controls in the current window or ask Freedive to act on your behalf. Before making any change, the panel lists the target control and action for your approval; afterward, Freedive re-reads the window to verify the result.
 
@@ -25,6 +25,12 @@ Freedive is a Chinese-language desktop assistant built on **DSH NEXT** and **Dee
   <img src="docs/resident-approval.png" width="48%" alt="One-time approval in a sample editor">
   <br><sub>macOS preview · Left: choose Read-only or Step-by-step confirmation; Right: review a single action</sub>
 </p>
+
+## Try it in NEXT
+
+In **DSH NEXT 2.0.29-next**, choose **Plugins → Add plugin → Install third-party plugin** and paste `https://github.com/Yuzu482/freedive`. Enable Freedive and wait for the local build. Press **Control + Option + Space** on a Mac or **Ctrl + Alt + Space** on Windows. No separate terminal is needed.
+
+Apple Silicon requires Xcode Command Line Tools. Experimental Windows x64 support requires .NET Framework 4.8. Sending a task shares relevant control summaries with DeepSeek Flash. Read the [permissions, data and startup guide](docs/NEXT.md#en) first.
 
 <a id="start"></a>
 
@@ -82,7 +88,7 @@ For cross-app tasks, replace the example marker with the actual window identifie
 
 Custom canvases, games, and unlabeled controls may not be recognized. A visible UI change only confirms that the window state changed—for critical actions like saving, sending, or paying, always verify the final status in the target service.
 
-Local sessions and audit logs are stored in `.build/freedive/`. Keep these files private; when opening an issue, share only a redacted command, platform info, and error message.
+The CLI stores local sessions and audits in `.build/freedive/`. The plugin uses `freedive/sessions/` under the NEXT home. Keep these files private; when opening an issue, share only a redacted command, platform info, and error message.
 
 </details>
 

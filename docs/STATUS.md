@@ -6,10 +6,11 @@
 
 ## 当前进度
 
-**仅限源码开发与测试，暂不提供 Release。** 请从 [main 克隆并构建](../README.md#start)。已有干净工作树可在 main 执行 `git pull --ff-only`，按首页步骤重新构建。如果依赖锁文件有变化，先在项目目录执行 `npm ci --include=dev`。它会重建 node_modules。
+**仅限源码开发与测试，暂不提供 Release。** 可在 [NEXT 里安装 GitHub 源码](NEXT.md#zh)，也可从 [main 克隆并构建](../README.md#start)。已有干净工作树可在 main 执行 `git pull --ff-only`，按首页步骤重新构建。如果依赖锁文件有变化，先在项目目录执行 `npm ci --include=dev`。它会重建 node_modules。
 
 | 范围 | 目前能做到什么 | 还缺哪些证据 |
 | --- | --- | --- |
+| NEXT 插件 | 已接入 Profile 启停、原生快捷键和配置热更新。macOS 隔离测试覆盖安装、停用、重新启用和卸载。 | 需要更多首次安装、工具链、权限和热键冲突反馈。 |
 | macOS · Apple Silicon | 练习窗口、只读查询、逐步审批、按钮、复选框和空白输入框。操作后重新读取窗口。 | 需要不同应用和系统版本的人工操作反馈。 |
 | 连续任务 | 模型可根据最新控件选择下一步。已试验窗口内菜单、弹窗返回、滚动、查找和跨应用传值。 | 两个应用的真实前台切换仍待验证。自绘界面可能没有可用的辅助功能控件。 |
 | Windows · x64 | 已接入 WinForms 面板、UI Automation 状态转换及单窗口基础操作。 | Windows CI 已通过编译和面板版本自检，仍需交互式桌面验证。菜单、滚动、快捷键代按和跨应用传值尚未开放。 |
@@ -37,10 +38,11 @@
 
 ## Project status
 
-**Source development and testing only. No releases are distributed.** [Clone main and build locally](../README.en.md#start). To update a clean checkout on main, run `git pull --ff-only` and rebuild. If the lockfile changed, run `npm ci --include=dev` first. This replaces node_modules.
+**Source development and testing only. No releases are distributed.** [Install from GitHub in NEXT](NEXT.md#en) or [clone main and build locally](../README.en.md#start). To update a clean checkout on main, run `git pull --ff-only` and rebuild. If the lockfile changed, run `npm ci --include=dev` first. This replaces node_modules.
 
 | Area | Implemented | Open questions |
 | --- | --- | --- |
+| NEXT plugin | The local profile manages the assistant and shortcut. Isolated macOS tests cover installation, toggles, live settings and removal. | Feedback on first use, compiler availability, permissions and shortcut conflicts is welcome. |
 | Apple Silicon Mac | Practice window, read-only queries, per-action approvals, buttons, checkboxes, empty fields and readback. | More hands-on testing across apps and OS versions. |
 | Multi-step tasks | The planner can use fresh controls. Experiments cover menus, dismissals, scrolling, Find and cross-app transfers. | Real foreground switching remains unverified. Custom canvases may expose no usable controls. |
 | Windows x64 | WinForms panel, UI Automation mapping and basic single-window actions. | Native build and panel version check passed on Windows CI. Interactive desktop testing is pending. Menu navigation, scrolling, key dispatch and transfers are disabled. |

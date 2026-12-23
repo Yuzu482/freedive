@@ -3,7 +3,7 @@
 </p>
 <p align="center"><strong>在当前窗口提问，让 AI 逐步操作，每一步由你确认。</strong></p>
 <p align="center">
-  <strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="#start">克隆与构建</a> · <a href="docs/STATUS.md#zh">进度与已知问题</a> · <a href="https://github.com/Yuzu482/freedive/issues/new/choose">提交 Issue</a> · <a href="#join">寻找协作者</a>
+  <strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="docs/NEXT.md#zh">在 NEXT 中安装</a> · <a href="#start">克隆与构建</a> · <a href="docs/STATUS.md#zh">进度与已知问题</a> · <a href="https://github.com/Yuzu482/freedive/issues/new/choose">提交 Issue</a> · <a href="#join">寻找协作者</a>
 </p>
 <p align="center">
   <img src="https://img.shields.io/badge/status-dev%20only-d97706?style=flat-square" alt="开发与测试">
@@ -16,7 +16,7 @@
 </p>
 
 > [!IMPORTANT]
-> **当前仅限开发与测试，暂不提供 Release 或预编译安装包。** 请克隆本仓库的 `main` 分支并在本地构建。
+> **仅供开发测试，暂不提供 Release 或预编译安装包。** 可从 NEXT 安装 GitHub 源码，或克隆 `main` 自行构建。
 
 Freedive 是一款基于 **DSH NEXT** 与 **DeepSeek Flash** 的中文桌面助手。按下快捷键，即可查询当前窗口的控件状态，或让它按指令代为操作。每次修改前，面板会先列出目标控件与具体动作供你确认；执行完成后，Freedive 会重新读取窗口状态以核对结果。
 
@@ -26,9 +26,15 @@ Freedive 是一款基于 **DSH NEXT** 与 **DeepSeek Flash** 的中文桌面助�
   <br><sub>macOS 面板预览 · 左：选择「只读」或「逐步确认」模式；右：单步操作审批界面</sub>
 </p>
 
+## 在 NEXT 中试用
+
+打开 **DSH NEXT 2.0.29-next → 插件 → 添加插件 → 安装第三方插件**，粘贴 `https://github.com/Yuzu482/freedive`。安装并启用后等待首次本机编译完成。按 **Control + Option + 空格**（Windows 用 **Ctrl + Alt + 空格**）唤醒，无需另开终端。
+
+Mac 需要 Apple Silicon 和 Xcode 命令行工具，Windows x64 需要 .NET Framework 4.8，仍处于实验阶段。提交任务会把相关控件摘要交给 DeepSeek Flash。请先阅读[权限、数据与启动自检](docs/NEXT.md#zh)。
+
 <a id="start"></a>
 
-## 从源码开始
+## 克隆与构建
 
 请先准备 **Git**、**Node.js 24.24.0**（含 npm）以及 **DSH NEXT 2.0.29-next**。执行真实任务前需先登录 NEXT；Freedive 会独立运行，不会修改 NEXT 的安装目录。
 
@@ -82,7 +88,7 @@ npm run freedive -- --practice
 
 自绘画布、游戏画面或缺少辅助功能标签的控件可能无法被识别。此外，界面变化仅能说明窗口状态发生了改变；涉及保存、发送或付款等关键操作时，请务必在目标服务中核对最终结果。
 
-本地会话与审计记录保存在 `.build/freedive/`。反馈问题时，请仅提供脱敏后的指令、平台信息与错误提示，切勿上传原始记录。
+命令行版的本地会话与审计记录保存在 `.build/freedive/`，插件版保存在 NEXT 主目录的 `freedive/sessions/`。反馈问题时，请仅提供脱敏后的指令、平台信息与错误提示，切勿上传原始记录。
 
 </details>
 
