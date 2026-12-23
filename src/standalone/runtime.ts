@@ -93,7 +93,10 @@ function stageProvider(home:string,source=installed()){
     for(const folder of ['@trycua/cua-driver','@ubjs'])collect(folder,find('node_modules/'+folder))
     const manifest=createHash('sha256')
     for(const name of [...modules.keys()].sort())manifest.update(name+'\0'+digest(modules.get(name)!)+'\n')
-    if(modules.size!==67||manifest.digest('hex')!=='27ecd344a888150275e0070bf70b4d1538ace3ef8d4268f70fb668b4991d2a35')throw invalid()
+    // @ubjs ships a platform-specific package.json and README in the archive.
+    const expected=windows?'d8bd0d2f4e6fda9674c2f99e2a7c328d50b0ad5a914550f0866f89833dfad38b'
+      :'27ecd344a888150275e0070bf70b4d1538ace3ef8d4268f70fb668b4991d2a35'
+    if(modules.size!==67||manifest.digest('hex')!==expected)throw invalid()
     for(const [name,content] of modules){
       const out=join(home,'node_modules',name)
       privateDir(dirname(out))

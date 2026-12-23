@@ -43,6 +43,28 @@ to main. It needs no model credentials or desktop permissions. A passing
 build leaves foreground switching, live AX/UIA, approvals and audit records
 to be verified separately in a disposable environment.
 
+### Optional NEXT installation check
+
+Use the official NEXT 2.0.29-next build for your platform and a trusted
+checkout. This check starts the installed Host with a fresh temporary profile.
+It installs the local source package, enables startup checks, disables the
+bundle and removes it. It does not register a shortcut or send model requests.
+
+```sh
+npm pack --ignore-scripts
+node tests/next/check.mjs "<NEXT resources directory>" "<generated .tgz file>"
+```
+
+Point the first argument at the folder containing `app.asar`. The final
+startup status should be `checked`, `locked` or `permission`. The latter two
+confirm that the Host reached the access check and still needs an unlocked
+desktop or an accessibility grant. Keep the generated archive out of Git.
+
+Maintainers can select `check_next` when running Desktop CI manually, or
+prefix a same-repository PR title with `[test-next]` before pushing a commit.
+This opts the Windows job into downloading the SHA-256-pinned NEXT portable
+archive and running the installation check. No packages are published.
+
 ## Report a problem or submit a change
 
 - Include the commit, OS, CPU, Node.js version, steps, expected and observed

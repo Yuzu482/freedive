@@ -9,7 +9,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { composeEntries, loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
 import { marketInstallTarget, parseMarketIndex } from '@deepseek-ai/dsh-plugin-market-index'
 import * as launcher from '../plugin/index.mjs'
-import { openArchive, safePart } from '../plugin/archive.mjs'
+import { openArchive, releaseFiles, safePart } from '../plugin/archive.mjs'
 import { privateDir } from '../plugin/prepare.mjs'
 import { controller, desktopOptions, environment, shortcuts, supervise } from '../plugin/supervisor.mjs'
 
@@ -189,4 +189,24 @@ test('private storage rejects untrusted names, non-directories and partial archi
   writeFileSync(join(dir,'app.asar'),Buffer.alloc(12))
   assert.throws(()=>privateDir(dir,'app.asar'))
   assert.throws(()=>openArchive(dir),/installation/)
+})
+
+test('the signed native dependencies and Windows ACL resources are platform-specific', () => {
+  const mac = releaseFiles('darwin')
+  const win = releaseFiles('win32')
+  assert.notEqual(mac.index, win.index)
+  assert.throws(() => releaseFiles('other'), /installation/)
+  const acl = '@deepseek-ai/dsh-sandbox-windows-acl/assets/diagnose-windows-sandbox-acl/'
+  assert.deepEqual(Object.keys(win.extra).sort(), [
+    'node-addon-require-builtin-win32-x64-msvc/prebuilt/win32-x64-msvc-napi-v9.node',
+    '@koromix/koffi-win32-x64/win32_x64/koffi.node', acl + 'SKILL.md',
+    acl + 'scripts/diagnose-windows-sandbox-acl.ps1',
+  ].sort())
+  assert.deepEqual(Object.keys(mac.extra).sort(), [
+    '@deepseek-ai/node-addon-system-darwin-arm64/bin/system.node',
+    'node-addon-require-builtin-darwin-arm64/prebuilt/darwin-arm64-napi-v9.node',
+  ])
+  for (const release of [mac, win]) {
+    for (const hash of [release.index, ...Object.values(release.extra)]) assert.match(hash, /^[0-9a-f]{64}$/u)
+  }
 })
