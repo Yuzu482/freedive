@@ -7,7 +7,7 @@
 </p>
 <p align="center">
   <img src="https://img.shields.io/badge/status-dev%20only-d97706?style=flat-square" alt="Development only">
-  <img src="https://img.shields.io/badge/version-0.1.0--preview.1-2563eb?style=flat-square" alt="Version">
+  <img src="https://img.shields.io/badge/version-0.1.0--preview.2-2563eb?style=flat-square" alt="Version">
   <img src="https://img.shields.io/badge/platform-macOS%20(Apple%20Silicon)%20%7C%20Windows%20(exp)-475569?style=flat-square" alt="Platforms">
   <img src="https://img.shields.io/badge/node-24.24.0-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js">
   <a href="https://github.com/Yuzu482/freedive/actions/workflows/desktop.yml"><img src="https://github.com/Yuzu482/freedive/actions/workflows/desktop.yml/badge.svg?branch=main" alt="Desktop CI"></a>

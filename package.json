@@ -1,6 +1,6 @@
 {
   "name": "dsh-freedive",
-  "version": "0.1.0-preview.1",
+  "version": "0.1.0-preview.2",
   "license": "MIT",
   "description": "freedive — real-time guidance and collaborative desktop interaction for DSH NEXT",
   "directories": {

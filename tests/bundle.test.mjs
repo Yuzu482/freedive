@@ -21,6 +21,16 @@ function scratch(t) {
   return dir
 }
 
+test('the lockfile and both README badges match the source version', () => {
+  const lock = JSON.parse(readFileSync(join(root, 'package-lock.json')))
+  assert.equal(lock.version, manifest.version)
+  assert.equal(lock.packages[''].version, manifest.version)
+  const badge = 'https://img.shields.io/badge/version-' + manifest.version.replaceAll('-', '--') + '-'
+  for (const file of ['README.md', 'README.en.md']) {
+    assert.ok(readFileSync(join(root, file), 'utf8').includes(badge), file)
+  }
+})
+
 test('market and loader accept a Git-only bundle with one independent Host entry', () => {
   assert.notEqual(manifest.private, true)
   assert.equal(manifest.main, './plugin/index.mjs')
