@@ -48,7 +48,8 @@ to be verified separately in a disposable environment.
 Use the official NEXT 2.0.29-next build for your platform and a trusted
 checkout. This check starts the installed Host with a fresh temporary profile.
 It installs the local source package, enables startup checks, disables the
-bundle and removes it. It does not register a shortcut or send model requests.
+bundle and removes it. By default it does not register a shortcut. It never
+sends keystrokes, submits tasks or sends model requests.
 
 ```sh
 npm pack --ignore-scripts
@@ -63,7 +64,10 @@ desktop or an accessibility grant. Keep the generated archive out of Git.
 Maintainers can select `check_next` when running Desktop CI manually, or
 prefix a same-repository PR title with `[test-next]` before pushing a commit.
 This opts the Windows job into downloading the SHA-256-pinned NEXT portable
-archive and running the installation check. No packages are published.
+archive and running the installation check with `--register-shortcut`. This
+flag briefly enables the assistant after a successful check and waits for
+native shortcut registration. Use it only in an isolated desktop session.
+Registration is skipped if access is unavailable. No packages are published.
 
 ## Report a problem or submit a change
 

@@ -28,9 +28,9 @@ Freedive is a Chinese-language desktop assistant built on **DSH NEXT** and **Dee
 
 ## Try it in NEXT
 
-In **DSH NEXT 2.0.29-next**, choose **Plugins → Add plugin → Install third-party plugin** and paste `https://github.com/Yuzu482/freedive`. Enable Freedive and wait for the local build. Press **Control + Option + Space** on a Mac or **Ctrl + Alt + Space** on Windows. No separate terminal is needed.
+In **DSH NEXT 2.0.29-next**, choose **Plugins → Add plugin → Install third-party plugin** and paste `https://github.com/Yuzu482/freedive`. Check that Freedive is enabled and wait for the local build. Press **Control + Option + Space** on a Mac or **Ctrl + Alt + Space** on Windows. No separate terminal is needed.
 
-Apple Silicon requires Xcode Command Line Tools. Experimental Windows x64 support requires .NET Framework 4.8. Sending a task shares relevant control summaries with DeepSeek Flash. Read the [permissions, data and startup guide](docs/NEXT.md#en) first.
+Installation requires Git and access to GitHub. Apple Silicon requires Xcode Command Line Tools. Experimental Windows x64 support requires .NET Framework 4.8. Sending a task shares relevant control summaries with DeepSeek Flash. Read the [permissions, data and startup guide](docs/NEXT.md#en) first.
 
 <a id="start"></a>
 

@@ -20,8 +20,15 @@ export function apply(ctx) {
   }
   const handle = async message => {
     const op = message?.smoke
-    if (!Object.hasOwn(operations, op)) return
+    if (op !== 'assistant' && !Object.hasOwn(operations, op)) return
     try {
+      if (op === 'assistant') {
+        const settings = ctx.get('settings')
+        await settings.update('freedive-launcher', { mode: 'assistant' })
+        const changed = settings.describe().find(d => d.ns === 'freedive-launcher')?.value?.mode
+        process.send({ smoke: op, ok: changed === 'assistant' })
+        return
+      }
       const result = await operations[op]()
       const setting = op === 'enable'
         ? ctx.get('settings').describe().find(d => d.ns === 'freedive-launcher')

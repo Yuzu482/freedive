@@ -6,7 +6,7 @@
 
 ## 在 NEXT 里安装
 
-这是仅供开发测试的源码版。安装和启用后，由当前本地 Profile 管理助手。日常使用无需另开终端。请先停用其他 Profile 或命令行里正在运行的 Freedive。
+这是仅供开发测试的源码版。安装和启用后，由当前本地 Profile 管理助手。日常使用无需另开终端。安装前请确认 NEXT 可以调用 Git 并访问 GitHub。请先停用其他 Profile 或命令行里正在运行的 Freedive。
 
 | 环境 | 需要准备 | 默认快捷键 |
 | --- | --- | --- |
@@ -14,7 +14,7 @@
 | Windows x64 实验支持 | 同版 NEXT、.NET Framework 4.8 的 C# 编译器、WinForms 和 WPF、交互式桌面 | Ctrl + Alt + 空格 |
 
 1. 在本机 NEXT 打开 **插件 → 添加插件 → 安装第三方插件**。在“包名或地址”中填入下方仓库地址。要固定版本，请在地址后加 `#` 和可信的完整提交 SHA。若当前市场目录已经收录，也可搜索 Freedive。先核对来源是 **Yuzu482/freedive**。
-2. 确认安装，打开 **Freedive** 开关。若 NEXT 提示重启，请重启。包没有安装期脚本，不必全局放宽构建审批。首次启用会调用本机编译器准备原生助手，请稍候。编译器需要提前装好。
+2. 确认安装。市场可能直接启用并开始编译。如果 **Freedive** 开关仍关闭，手动打开。若 NEXT 提示重启，请重启。包没有安装期脚本，不必全局放宽构建审批。首次启用会调用本机编译器准备原生助手，请稍候。编译器需要提前装好。
 3. 在插件配置中保持 `mode` 为 `assistant`。若想先做启动自检，选择 `check`，查看 NEXT 日志里的 Freedive 状态，然后切回 `assistant`。自检使用空白凭据目录，不注册快捷键。macOS 可通过 `shortcut` 更换组合键。改动这两个设置会结束当前任务并重启助手。
 4. 使用真实模型前，在 NEXT 登录。看到“快捷键已就绪”后，切到不含敏感信息的测试窗口，按上表快捷键。核对应用和窗口，选择“只读”，询问“哪些复选框已选中？”。随后可在可撤销的测试窗口试一次单项操作。修改前请逐项核对并决定是否批准。按 Esc 或再按快捷键可收起并停止后续步骤。已经发出的操作可能仍会生效，请先核实结果再重试。
 
@@ -32,15 +32,17 @@ https://github.com/Yuzu482/freedive
 
 ### 没有响应时
 
+若安装前出现 GitHub 连接超时，先检查 Git 和网络是否可用，再重试。原版 NEXT 会在下载前检查仓库连接，这一步失败时插件尚未运行。
+
 请在 NEXT 日志中查找 `Freedive`。若正在准备，等待完成。若提示占用，先关闭另一份实例或更换快捷键。若 macOS 提示缺少权限，请在“系统设置 → 隐私与安全性 → 辅助功能”核对实际请求方，再停用并重新启用。插件不会自行授予权限。若版本、编译器或缓存有问题，请检查上表要求。可在停用后将 `freedive/cache` 移到别处，再启用重建，保留 `sessions`。
 
-本地验证覆盖 Apple Silicon Mac 上的安装、启停、自检、原生快捷键注册、配置切换和异常退出。Windows 仍需在交互式桌面上验证。若发现问题，请在 [Issue](https://github.com/Yuzu482/freedive/issues/new/choose) 提供系统、NEXT 版本、安装来源和脱敏后的简短现象，切勿上传完整日志或会话。
+本地验证覆盖 Apple Silicon Mac 上的安装、启停、自检、原生快捷键注册、配置切换和异常退出。Windows x64 CI 已在原版 NEXT 的空白配置中安装本地源码包、完成启动自检并卸载。Windows 的实际唤醒、授权与控件操作仍待人工验证。若发现问题，请在 [Issue](https://github.com/Yuzu482/freedive/issues/new/choose) 提供系统、NEXT 版本、安装来源和脱敏后的简短现象，切勿上传完整日志或会话。
 
 <a id="en"></a>
 
 ## Install in NEXT
 
-This source-only preview is for development and testing. The active local profile runs Freedive while NEXT is open. No separate terminal is needed for normal use. Stop any CLI copy or other profile running Freedive first.
+This source-only preview is for development and testing. The active local profile runs Freedive while NEXT is open. No separate terminal is needed for normal use. Make sure NEXT can run Git and reach GitHub. Stop any CLI copy or other profile running Freedive first.
 
 | Platform | Prerequisites | Default shortcut |
 | --- | --- | --- |
@@ -48,7 +50,7 @@ This source-only preview is for development and testing. The active local profil
 | Windows x64, experimental | Same NEXT version, .NET Framework 4.8 C# compiler, WinForms and WPF, interactive desktop | Ctrl + Alt + Space |
 
 1. In the local NEXT **Plugins** panel, choose **Add plugin**, select the third-party install option and paste `https://github.com/Yuzu482/freedive`. To pin the source, append `#` and the full trusted commit SHA. If your market lists Freedive, you can search for it there. Check the repository owner and name before installing.
-2. Confirm the install, then enable Freedive. Restart NEXT if requested. The package has no install scripts. Keep global build approvals unchanged. On first enable, allow time for local native compilation. A working compiler is required.
+2. Confirm the install. The market may enable Freedive and start the local build immediately. If the switch is off, enable it. Restart NEXT if requested. The package has no install scripts. Keep global build approvals unchanged. On first enable, allow time for local native compilation. A working compiler is required.
 3. Keep `mode` set to `assistant` for normal operation. To run an isolated startup check, select `check`, look for Freedive in NEXT's logs and switch back to `assistant`. The check uses an empty credential directory and registers no shortcut. On macOS you can change `shortcut`. Changing either setting ends the current task and restarts the assistant.
 4. Sign in to NEXT before sending a task. After “Shortcut ready”, focus a non-sensitive test window and press the shortcut. Check the window identity. Select **只读** (read only) and ask **哪些复选框已选中？** (Which checkboxes are checked?). For a reversible action, review each approval in the Chinese-language panel. Press Esc or the same shortcut to stop further steps. Verify any dispatched operation before retrying.
 
@@ -61,6 +63,8 @@ This source-only preview is for development and testing. The active local profil
 
 ### Troubleshooting
 
+If the GitHub connection times out during installation, check Git and network access and retry. NEXT checks the repository connection before downloading or running Freedive.
+
 Look for `Freedive` in NEXT logs. Wait for the first build to finish. For a conflict, stop any other instance or change the shortcut. Check Accessibility under macOS Privacy & Security and verify the requesting app before granting access. Re-enable Freedive after changing permissions. Check the exact NEXT version and compiler. To rebuild an incomplete cache, disable the plugin and move only `freedive/cache` aside. Preserve `sessions`.
 
-Apple Silicon checks cover installation, activation, startup checks, native shortcut registration, live settings and crash recovery. Interactive Windows validation is pending. [Report issues](https://github.com/Yuzu482/freedive/issues/new/choose) with your platform, NEXT version, install source and a redacted symptom. Leave out raw logs, sessions and personal window titles.
+Apple Silicon checks cover installation, activation, startup checks, native shortcut registration, live settings and crash recovery. Windows x64 CI installed the local source package in a blank NEXT profile, ran the startup check and removed the plugin. Interactive wake, approvals and UI Automation actions on Windows remain unverified. [Report issues](https://github.com/Yuzu482/freedive/issues/new/choose) with your platform, NEXT version, install source and a redacted symptom. Leave out raw logs, sessions and personal window titles.

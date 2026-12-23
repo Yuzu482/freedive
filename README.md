@@ -28,9 +28,9 @@ Freedive 是一款基于 **DSH NEXT** 与 **DeepSeek Flash** 的中文桌面助�
 
 ## 在 NEXT 中试用
 
-打开 **DSH NEXT 2.0.29-next → 插件 → 添加插件 → 安装第三方插件**，粘贴 `https://github.com/Yuzu482/freedive`。安装并启用后等待首次本机编译完成。按 **Control + Option + 空格**（Windows 用 **Ctrl + Alt + 空格**）唤醒，无需另开终端。
+打开 **DSH NEXT 2.0.29-next → 插件 → 添加插件 → 安装第三方插件**，粘贴 `https://github.com/Yuzu482/freedive`。确认安装后，检查插件开关是否开启，等待首次本机编译完成。按 **Control + Option + 空格**（Windows 用 **Ctrl + Alt + 空格**）唤醒，无需另开终端。
 
-Mac 需要 Apple Silicon 和 Xcode 命令行工具，Windows x64 需要 .NET Framework 4.8，仍处于实验阶段。提交任务会把相关控件摘要交给 DeepSeek Flash。请先阅读[权限、数据与启动自检](docs/NEXT.md#zh)。
+安装需要 Git 和 GitHub 连接。Mac 需要 Apple Silicon 和 Xcode 命令行工具，Windows x64 需要 .NET Framework 4.8，仍处于实验阶段。提交任务会把相关控件摘要交给 DeepSeek Flash。请先阅读[权限、数据与启动自检](docs/NEXT.md#zh)。
 
 <a id="start"></a>
 

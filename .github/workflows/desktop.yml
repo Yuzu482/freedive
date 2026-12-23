@@ -79,4 +79,4 @@ jobs:
           npm pack --ignore-scripts --silent --pack-destination $dir
           if ($LASTEXITCODE -ne 0) { throw 'Source package failed' }
           $package = Get-ChildItem -Path $dir -Filter 'dsh-freedive-*.tgz'
-          node tests/next/check.mjs (Join-Path $dir 'resources') $package.FullName
+          node tests/next/check.mjs (Join-Path $dir 'resources') $package.FullName --register-shortcut

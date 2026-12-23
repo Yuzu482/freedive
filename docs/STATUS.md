@@ -13,7 +13,7 @@
 | NEXT 插件 | 已接入 Profile 启停、原生快捷键和配置热更新。macOS 隔离测试覆盖安装、停用、重新启用和卸载。 | 需要更多首次安装、工具链、权限和热键冲突反馈。 |
 | macOS · Apple Silicon | 练习窗口、只读查询、逐步审批、按钮、复选框和空白输入框。操作后重新读取窗口。 | 需要不同应用和系统版本的人工操作反馈。 |
 | 连续任务 | 模型可根据最新控件选择下一步。已试验窗口内菜单、弹窗返回、滚动、查找和跨应用传值。 | 两个应用的真实前台切换仍待验证。自绘界面可能没有可用的辅助功能控件。 |
-| Windows · x64 | 已接入 WinForms 面板、UI Automation 状态转换及单窗口基础操作。 | Windows CI 已通过编译和面板版本自检，仍需交互式桌面验证。菜单、滚动、快捷键代按和跨应用传值尚未开放。 |
+| Windows · x64 | 已接入 WinForms 面板、UI Automation 状态转换及单窗口基础操作。 | Windows CI 已通过本地源码包在原版 NEXT 中的安装、自检与卸载，仍需交互式桌面验证。菜单、滚动、快捷键代按和跨应用传值尚未开放。 |
 | 审批和停止 | 每次写入独立确认。窗口或控件校验失败时停止后续操作。 | 停止无法撤销已派发的动作。窗口变化也无法确认远端业务成功。 |
 
 ### 已知问题与验证范围
@@ -45,7 +45,7 @@
 | NEXT plugin | The local profile manages the assistant and shortcut. Isolated macOS tests cover installation, toggles, live settings and removal. | Feedback on first use, compiler availability, permissions and shortcut conflicts is welcome. |
 | Apple Silicon Mac | Practice window, read-only queries, per-action approvals, buttons, checkboxes, empty fields and readback. | More hands-on testing across apps and OS versions. |
 | Multi-step tasks | The planner can use fresh controls. Experiments cover menus, dismissals, scrolling, Find and cross-app transfers. | Real foreground switching remains unverified. Custom canvases may expose no usable controls. |
-| Windows x64 | WinForms panel, UI Automation mapping and basic single-window actions. | Native build and panel version check passed on Windows CI. Interactive desktop testing is pending. Menu navigation, scrolling, key dispatch and transfers are disabled. |
+| Windows x64 | WinForms panel, UI Automation mapping and basic single-window actions. | Windows CI built the native helper, installed the local source package in NEXT, ran startup checks and removed it. Interactive desktop testing is pending. Menu navigation, scrolling, key dispatch and transfers are disabled. |
 | Approvals and cancellation | Each write requires approval. Failed identity checks halt subsequent actions. | Stopping cannot undo dispatched actions. A UI change cannot prove remote success. |
 
 ### Known issues and evidence

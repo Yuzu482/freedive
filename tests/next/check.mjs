@@ -1,5 +1,6 @@
 // node tests/next/check.mjs <installed NEXT resources directory> <npm pack .tgz>
-// Runs the real NEXT Host, offline, with no renderer, account or shortcut.
+// Runs the real NEXT Host offline without the renderer, account or input.
+// --register-shortcut briefly registers a shortcut on an isolated desktop.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -12,6 +13,7 @@ import { messages } from '../../plugin/supervisor.mjs'
 const windows = process.platform === 'win32'
 const resources = realpathSync(process.argv[2])
 const packed = realpathSync(process.argv[3])
+const register = process.argv[4] === '--register-shortcut'
 const app = resolve(resources, windows ? '../DSH NEXT.exe' : '../MacOS/DSH NEXT')
 const archive = join(resources, 'app.asar')
 const runtime = join(resources, 'runtime', process.arch, 'primary-runtime')
@@ -61,7 +63,13 @@ async function smoke() {
     if (child.connected) child.send({ smoke: op }, err => { if (err) stop('IPC') })
   }
   function proceed() {
-    if (expected === 'checking' && state) request('disable')
+    if (expected === 'checking' && state) {
+      if (register && state === 'checked') request('assistant')
+      else {
+        if (register) console.log('Shortcut registration skipped: desktop access unavailable')
+        request('disable')
+      }
+    } else if (expected === 'registering' && events.at(-1) === 'ready') request('disable')
   }
   const timeout = setTimeout(() => stop('timeout'), 180000)
   for (const input of [child.stdout, child.stderr]) {
@@ -77,8 +85,8 @@ async function smoke() {
       if (['building', 'starting'].includes(key)) return
       // Headless runners may have no unlocked desktop or Accessibility grant.
       // Both states require a mounted provider and successful binding checks.
-      if (!['checked', 'locked', 'permission'].includes(key)) return stop('unexpected status')
-      state = key
+      if (!state && ['checked', 'locked', 'permission'].includes(key)) state = key
+      else if (!(register && state === 'checked' && key === 'ready')) return stop('unexpected status')
       proceed()
     })
   }
@@ -90,8 +98,8 @@ async function smoke() {
     if (!m.smoke) return
     if (m.smoke !== expected || !m.ok) return stop('manager')
     console.log('NEXT:', expected)
-    if (expected === 'enable') {
-      expected = 'checking'
+    if (expected === 'enable' || expected === 'assistant') {
+      expected = expected === 'enable' ? 'checking' : 'registering'
       proceed()
     } else if (expected === 'remove') {
       expected = 'complete'
@@ -104,7 +112,8 @@ async function smoke() {
   assert.equal(error, undefined, 'NEXT smoke failed during ' + expected + ' (' + error + ')')
   assert.equal(expected, 'complete')
   assert.equal(code, 0)
-  assert.deepEqual(events, ['building', 'starting', state])
+  const shortcut = register && state === 'checked' ? ['starting', 'ready'] : []
+  assert.deepEqual(events, ['building', 'starting', state, ...shortcut])
 }
 
 try {
