@@ -1,0 +1,55 @@
+name: Desktop CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macOS ARM64
+            runner: macos-15
+            target: darwin-arm64
+            build: build:freedive
+          - platform: Windows x64
+            runner: windows-2025
+            target: win32-x64
+            build: build:windows
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - name: Check target architecture
+        run: node -e "require('node:assert/strict').equal(process.platform + '-' + process.arch, '${{ matrix.target }}')"
+      - name: Install locked dependencies
+        run: npm ci --include=dev --no-audit --no-fund
+      - name: Type check
+        run: npm run typecheck
+      - name: Run offline tests
+        run: node --test --test-concurrency=1 "tests/*.test.mjs"
+      - name: Build desktop host and native helpers
+        run: npm run ${{ matrix.build }}
+      - name: Check macOS panel protocol
+        if: runner.os == 'macOS'
+        run: |
+          test -x native/.build/debug/FreediveSwitch
+          test -x native/.build/debug/FreediveFocus
+          test "$(native/.build/debug/Freedive --panel-version)" = freedive-panel-v1
