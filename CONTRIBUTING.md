@@ -1,0 +1,41 @@
+# Contributing to Freedive
+
+Freedive is source-only. Start with the [project status](docs/STATUS.md#en)
+and [open issues](https://github.com/Yuzu482/freedive/issues). We especially
+welcome [Windows testing](https://github.com/Yuzu482/freedive/issues/1)
+and [macOS feedback](https://github.com/Yuzu482/freedive/issues/2).
+A reproducible failure is useful even without a patch.
+
+## Reproduce Desktop CI
+
+Fork the repository, clone your fork and create a topic branch. Use the Node.js
+version in `.nvmrc` with native ARM64 on macOS or x64 on Windows. Run these
+commands at the repository root in a fresh checkout. In PowerShell, use
+`npm.cmd` if script execution is restricted.
+
+```sh
+npm ci --include=dev --no-audit --no-fund
+npm run typecheck
+node --test --test-concurrency=1 "tests/*.test.mjs"
+```
+
+| Platform | Prerequisites | Native build and smoke check |
+| --- | --- | --- |
+| macOS | Xcode with Swift and the macOS SDK | Run `npm run build:freedive`, then `native/.build/debug/Freedive --panel-version`. Expect `freedive-panel-v1`. |
+| Windows | .NET Framework 4.8 with the C# compiler | Run `npm run build:windows`. The build checks the panel version. |
+
+[Desktop CI](.github/workflows/desktop.yml) runs on pull requests and pushes
+to main. It needs no model credentials or desktop permissions. A passing
+build leaves foreground switching, live AX/UIA, approvals and audit records
+to be verified separately in a disposable environment.
+
+## Report a problem or submit a change
+
+- Include the commit, OS, CPU, Node.js version, steps, expected and observed
+  behavior. Distinguish offline tests from live runs. Report skips and failures.
+- Use synthetic examples. Remove account data, tokens, personal paths, window
+  contents and identifying details. Keep raw logs, screenshots, local settings
+  and build outputs out of public issues and commits.
+- Open a focused PR against main. Include a regression test for a fix and
+  explain any impact on window identity, approval, cancellation and readback.
+  Preserve NEXT access checks and audit records. Never submit credentials to CI.

@@ -10,6 +10,7 @@
   <img src="https://img.shields.io/badge/version-0.1.0--preview.1-2563eb?style=flat-square" alt="Version">
   <img src="https://img.shields.io/badge/platform-macOS%20(Apple%20Silicon)%20%7C%20Windows%20(exp)-475569?style=flat-square" alt="Platforms">
   <img src="https://img.shields.io/badge/node-24.24.0-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js">
+  <a href="https://github.com/Yuzu482/freedive/actions/workflows/desktop.yml"><img src="https://github.com/Yuzu482/freedive/actions/workflows/desktop.yml/badge.svg?branch=main" alt="Desktop CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-64748b?style=flat-square" alt="MIT License"></a>
   <a href="https://github.com/Yuzu482/freedive/issues"><img src="https://img.shields.io/badge/help%20wanted-feedback%20%26%20testers-0d9488?style=flat-square" alt="Help wanted"></a>
 </p>
@@ -93,7 +94,7 @@ If you’ve cloned or tried the repo, **we’d really appreciate it if you [open
 
 We’re especially looking for collaborators to help with **Windows UIA verification on real hardware**, **reproducing macOS window-switching issues**, and **improving onboarding docs**. Feel free to pick up an [existing issue](https://github.com/Yuzu482/freedive/issues) or propose a direction of your own.
 
-**[Progress, known issues and ways to contribute](docs/STATUS.md#en)**
+**[Progress, known issues and ways to contribute](docs/STATUS.md#en)** · [Contributing](CONTRIBUTING.md)
 
 <a id="docs"></a>
 

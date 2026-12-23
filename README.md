@@ -10,6 +10,7 @@
   <img src="https://img.shields.io/badge/version-0.1.0--preview.1-2563eb?style=flat-square" alt="版本">
   <img src="https://img.shields.io/badge/platform-macOS%20(Apple%20Silicon)%20%7C%20Windows%20(exp)-475569?style=flat-square" alt="支持平台">
   <img src="https://img.shields.io/badge/node-24.24.0-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js">
+  <a href="https://github.com/Yuzu482/freedive/actions/workflows/desktop.yml"><img src="https://github.com/Yuzu482/freedive/actions/workflows/desktop.yml/badge.svg?branch=main" alt="桌面构建与测试"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-64748b?style=flat-square" alt="MIT 许可证"></a>
   <a href="https://github.com/Yuzu482/freedive/issues"><img src="https://img.shields.io/badge/help%20wanted-feedback%20%26%20testers-0d9488?style=flat-square" alt="招募反馈与测试"></a>
 </p>
@@ -93,7 +94,7 @@ npm run freedive -- --practice
 
 我们尤其期待能协助以下方向的协作者：**Windows 实机 UIA 验证**、**macOS 窗口切换问题复现**，以及**首次使用说明与引导优化**。你可以在[已有 Issue](https://github.com/Yuzu482/freedive/issues) 中认领任务，也欢迎直接提出你感兴趣的方向。
 
-**[进度、已知问题与协作方式](docs/STATUS.md#zh)**
+**[进度、已知问题与协作方式](docs/STATUS.md#zh)** · [贡献指南](CONTRIBUTING.md)
 
 <a id="docs"></a>
 
