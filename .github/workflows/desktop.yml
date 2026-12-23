@@ -58,6 +58,8 @@ jobs:
           test -x native/.build/debug/FreediveSwitch
           test -x native/.build/debug/FreediveFocus
           test "$(native/.build/debug/Freedive --panel-version)" = freedive-panel-v1
+          swiftc -j 1 native/Sources/Freedive/Shortcut.swift tests/next/ShortcutClaimCheck.swift -o "$RUNNER_TEMP/shortcut-check"
+          "$RUNNER_TEMP/shortcut-check"
       - name: Install, check and remove the bundle in an empty NEXT profile
         if: >-
           runner.os == 'Windows' && (inputs.check_next ||

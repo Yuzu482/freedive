@@ -34,7 +34,7 @@ https://github.com/Yuzu482/freedive
 
 若安装前出现 GitHub 连接超时，先检查 Git 和网络是否可用，再重试。原版 NEXT 会在下载前检查仓库连接，这一步失败时插件尚未运行。
 
-请在 NEXT 日志中查找 `Freedive`。若正在准备，等待完成。若提示占用，先关闭另一份实例或更换快捷键。若 macOS 提示缺少权限，请在“系统设置 → 隐私与安全性 → 辅助功能”核对实际请求方，再停用并重新启用。插件不会自行授予权限。若版本、编译器或缓存有问题，请检查上表要求。可在停用后将 `freedive/cache` 移到别处，再启用重建，保留 `sessions`。
+请在 NEXT 日志中查找 `Freedive`。若正在准备，等待完成。若提示占用，先关闭另一份实例或更换快捷键。新版 macOS 面板会阻止同一登录会话下的两份 Freedive 使用相同组合。其他应用或旧版助手也可能响应同一组合，遇到这种情况请改用未占用的快捷键。若 macOS 提示缺少权限，请在“系统设置 → 隐私与安全性 → 辅助功能”核对实际请求方，再停用并重新启用。插件不会自行授予权限。若版本、编译器或缓存有问题，请检查上表要求。可在停用后将 `freedive/cache` 移到别处，再启用重建，保留 `sessions`。
 
 本地验证覆盖 Apple Silicon Mac 上的安装、启停、自检、原生快捷键注册、配置切换和异常退出。Windows x64 CI 已在原版 NEXT 的空白配置中安装本地源码包、完成启动自检并卸载。Windows 的实际唤醒、授权与控件操作仍待人工验证。若发现问题，请在 [Issue](https://github.com/Yuzu482/freedive/issues/new/choose) 提供系统、NEXT 版本、安装来源和脱敏后的简短现象，切勿上传完整日志或会话。
 
@@ -65,6 +65,6 @@ This source-only preview is for development and testing. The active local profil
 
 If the GitHub connection times out during installation, check Git and network access and retry. NEXT checks the repository connection before downloading or running Freedive.
 
-Look for `Freedive` in NEXT logs. Wait for the first build to finish. For a conflict, stop any other instance or change the shortcut. Check Accessibility under macOS Privacy & Security and verify the requesting app before granting access. Re-enable Freedive after changing permissions. Check the exact NEXT version and compiler. To rebuild an incomplete cache, disable the plugin and move only `freedive/cache` aside. Preserve `sessions`.
+Look for `Freedive` in NEXT logs. Wait for the first build to finish. On macOS, two current Freedive panels in the same login session cannot register the same shortcut. Other apps and older builds can still share that key. If there is a conflict, stop the other instance or choose a free shortcut. Check Accessibility under macOS Privacy & Security and verify the requesting app before granting access. Re-enable Freedive after changing permissions. Check the exact NEXT version and compiler. To rebuild an incomplete cache, disable the plugin and move only `freedive/cache` aside. Preserve `sessions`.
 
 Apple Silicon checks cover installation, activation, startup checks, native shortcut registration, live settings and crash recovery. Windows x64 CI installed the local source package in a blank NEXT profile, ran the startup check and removed the plugin. Interactive wake, approvals and UI Automation actions on Windows remain unverified. [Report issues](https://github.com/Yuzu482/freedive/issues/new/choose) with your platform, NEXT version, install source and a redacted symptom. Leave out raw logs, sessions and personal window titles.
