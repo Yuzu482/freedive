@@ -3,7 +3,7 @@
 </p>
 <p align="center"><strong>Ask about the current window. Review each action before Freedive runs it.</strong></p>
 <p align="center">
-  <a href="README.md">简体中文</a> · <strong>English</strong> · <a href="docs/NEXT.md#en">Install in NEXT</a> · <a href="#start">Clone & build</a> · <a href="docs/STATUS.md#en">Project status</a> · <a href="https://github.com/Yuzu482/freedive/issues/new/choose">Open an issue</a> · <a href="#join">Join us</a>
+  <a href="README.md">简体中文</a> · <strong>English</strong> · <a href="docs/NEXT.md#en">Install in NEXT</a> · <a href="#start">Clone & build</a> · <a href="docs/STATUS.md#en">Project status</a> · <a href="https://github.com/Yuzu482/freedive/issues/new/choose">Open an issue</a> · <a href="#join">Help test</a>
 </p>
 <p align="center">
   <img src="https://img.shields.io/badge/status-dev%20only-d97706?style=flat-square" alt="Development only">
@@ -18,13 +18,17 @@
 > [!IMPORTANT]
 > **Source-only preview for development and testing.** Install from GitHub in NEXT or clone `main` and build locally. No releases or prebuilt installers are distributed.
 
-Freedive is a Chinese-language desktop assistant built on **DSH NEXT** and **DeepSeek Flash**. Press a shortcut to query controls in the current window or ask Freedive to act on your behalf. Before making any change, the panel lists the target control and action for your approval; afterward, Freedive re-reads the window to verify the result.
+Freedive is a Chinese-language desktop assistant built on **DSH NEXT** and **DeepSeek Flash**. Press a shortcut to query controls in the current window or ask Freedive to act on your behalf. Before making any change, the panel lists the target control and action for your approval. Afterward, Freedive re-reads the window to verify the result.
+
+**When does the first action take effect?** In 21 matched macOS checkbox tasks with fixed layouts and automatic approval replies, the median fell from **4.36 s** with stock NEXT to **1.51 s** with Freedive’s dual engine. Median time to a final response fell from **11.31 s to 4.31 s**. The total across the 21 matched runs fell by **61%**. [See the data and the three layout-change failures](docs/live-ax-comparison.md).
 
 <p align="center">
   <img src="docs/resident-ready.png" width="48%" alt="Practice task panel">
   <img src="docs/resident-approval.png" width="48%" alt="One-time approval in a sample editor">
   <br><sub>macOS preview · Left: choose Read-only or Step-by-step confirmation; Right: review a single action</sub>
 </p>
+
+**Help test without giving desktop access.** After cloning, run `node experiments/try.mjs` with Node.js 24.24.0. This standalone experiment uses generated frames. It needs no npm install, NEXT login or model calls. [Try the replay](experiments/README.md) · [Share your result](https://github.com/Yuzu482/freedive/issues/8) · [Report a replay bug](https://github.com/Yuzu482/freedive/issues/new?template=offline.md)
 
 ## Try it in NEXT
 
@@ -94,11 +98,16 @@ The CLI stores local sessions and audits in `.build/freedive/`. The plugin uses 
 
 <a id="join"></a>
 
-## Feedback welcome & looking for collaborators
+## Help test or contribute
 
-If you’ve cloned or tried the repo, **we’d really appreciate it if you [open an issue](https://github.com/Yuzu482/freedive/issues/new/choose)**. Whether setup got stuck, an action felt too slow, or an app worked smoothly, it’s all valuable—even a single command helps, and you don’t need to find the root cause first.
+If you find a problem, [open an issue](https://github.com/Yuzu482/freedive/issues/new/choose) with what you tried, what you expected and what happened. A short, redacted example is enough. Please omit credentials, personal paths and raw session logs. If AI helped with your report, mention the tool and its use.
 
-We’re especially looking for collaborators to help with **Windows UIA verification on real hardware**, **reproducing macOS window-switching issues**, and **improving onboarding docs**. Feel free to pick up an [existing issue](https://github.com/Yuzu482/freedive/issues) or propose a direction of your own.
+| What you have | One useful test |
+| --- | --- |
+| Git and Node.js | [Compare missed frames with and without a reserve clock](https://github.com/Yuzu482/freedive/issues/8) |
+| Windows x64 | [Check approval and refusal in the practice window](https://github.com/Yuzu482/freedive/issues/1) |
+| Apple Silicon Mac | [Check whether a window switch invalidates the previous target](https://github.com/Yuzu482/freedive/issues/2) |
+| A first code contribution | [Add synthetic Windows UIA mapping tests](https://github.com/Yuzu482/freedive/issues/4) |
 
 **[Progress, known issues and ways to contribute](docs/STATUS.md#en)** · [Contributing](CONTRIBUTING.md)
 

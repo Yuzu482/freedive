@@ -18,6 +18,8 @@
 
 ### 已知问题与验证范围
 
+[固定布局复选框对照](live-ax-comparison.md)记录的是控件实际生效时间。下方 9 个样本采用其他任务和计时终点，二者不能直接比较。[视觉增量](visual-cadence.md)仍为[独立离线实验](../experiments/README.md#zh)，不参与正式插件的操作或审批。
+
 - **首次操作仍有等待。** macOS 后台测试的 9 个正向样本中，从提交到首次调用写工具的中位数是 5.81 秒，整轮为 11.20 秒。审批由脚本应答。测试应用的前台切换由适配器模拟。
 - **自主导航可能提前结束。** 调整提示后菜单和弹窗各成功一次。计入调试轮次合计完成 3/6，样本不足以推断日常成功率。焦点不符、审批拒绝或结果未达预期时，请先检查实际界面，避免重复操作。
 - **安装兼容性有限。** 当前适配 DSH NEXT 2.0.29-next。[桌面 CI](https://github.com/Yuzu482/freedive/actions/workflows/desktop.yml) 在 macOS ARM64 和 Windows x64 上从锁文件安装，检查类型、运行离线测试并构建原生组件。部分测试按平台跳过。真实桌面权限、审批与操作结果需另行验证。
@@ -49,6 +51,8 @@
 | Approvals and cancellation | Each write requires approval. Failed identity checks halt subsequent actions. | Stopping cannot undo dispatched actions. A UI change cannot prove remote success. |
 
 ### Known issues and evidence
+
+The [fixed-layout checkbox benchmark](live-ax-comparison.md) timed actual control changes. The nine cases below used different tasks and timing boundaries. The [visual replay](visual-cadence.md) remains an [offline experiment](../experiments/README.md) outside the plugin and approval flow.
 
 - **Latency.** Across nine positive Mac background cases, median time to the first write-tool call was 5.81 seconds. Median end-to-end time was 11.20 seconds. Approvals were scripted and foreground switching was simulated.
 - **Planning can stop early.** One menu and one dialog run passed after tuning. Including debugging attempts, 3 of 6 autonomous navigation runs completed. Check the app before retrying an unconfirmed action.

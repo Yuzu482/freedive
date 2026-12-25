@@ -42,6 +42,7 @@ The test has no timing pass mark. Even zero misses can coexist with a
 skipped redraw. This short run cannot establish control recognition accuracy,
 native capture performance or model speed.
 
+[Share your result](https://github.com/Yuzu482/freedive/issues/8) in the test thread, including ties or regressions.
 **[Report a reproducible problem](https://github.com/Yuzu482/freedive/issues/new?template=offline.md)**
 with your OS, architecture, Node version and the six-line result block.
 If it fails before printing the table, a short redacted error is enough.
@@ -95,6 +96,7 @@ and the separate [desktop action benchmark](../docs/live-ax-comparison.md).
 `.` 表示主时钟采到，`R` 表示备用时钟接管，`-` 表示漏采。可以对比两组的漏采数、
 最长连续缺口、显示 P95 和 CPU。没有固定的合格线，普通负载下的退步也很有价值。
 
+[分享测试结果](https://github.com/Yuzu482/freedive/issues/8)，包括没有改善的情况。
 [反馈可复现的问题](https://github.com/Yuzu482/freedive/issues/new?template=offline.md)
 时，请只贴脱敏后的六行结果或简短报错。若用 AI 辅助整理，请注明工具和用途。
 视觉实验未接入正式插件。[返回中文首页](../README.md)

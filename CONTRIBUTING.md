@@ -6,6 +6,10 @@ welcome [Windows testing](https://github.com/Yuzu482/freedive/issues/1)
 and [macOS feedback](https://github.com/Yuzu482/freedive/issues/2).
 A reproducible failure is useful even without a patch.
 
+With just Git and Node.js, try [the offline replay](experiments/README.md)
+and [compare results with other testers](https://github.com/Yuzu482/freedive/issues/8). No desktop access is needed.
+For a first code change, [add a synthetic UIA test](https://github.com/Yuzu482/freedive/issues/4).
+
 ## AI-assisted contributions
 
 We welcome AI-assisted contributions. If you used AI to prepare a contribution,

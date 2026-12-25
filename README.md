@@ -3,7 +3,7 @@
 </p>
 <p align="center"><strong>在当前窗口提问，让 AI 逐步操作，每一步由你确认。</strong></p>
 <p align="center">
-  <strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="docs/NEXT.md#zh">在 NEXT 中安装</a> · <a href="#start">克隆与构建</a> · <a href="docs/STATUS.md#zh">进度与已知问题</a> · <a href="https://github.com/Yuzu482/freedive/issues/new/choose">提交 Issue</a> · <a href="#join">寻找协作者</a>
+  <strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="docs/NEXT.md#zh">在 NEXT 中安装</a> · <a href="#start">克隆与构建</a> · <a href="docs/STATUS.md#zh">进度与已知问题</a> · <a href="https://github.com/Yuzu482/freedive/issues/new/choose">提交 Issue</a> · <a href="#join">参与测试与开发</a>
 </p>
 <p align="center">
   <img src="https://img.shields.io/badge/status-dev%20only-d97706?style=flat-square" alt="开发与测试">
@@ -20,11 +20,15 @@
 
 Freedive 是一款基于 **DSH NEXT** 与 **DeepSeek Flash** 的中文桌面助手。按下快捷键，即可查询当前窗口的控件状态，或让它按指令代为操作。每次修改前，面板会先列出目标控件与具体动作供你确认；执行完成后，Freedive 会重新读取窗口状态以核对结果。
 
+**第一步多久生效？** 在 macOS 固定布局、自动应答审批的 21 组复选框配对任务中，原版 NEXT 与 Freedive 双引擎的首步中位数分别为 **4.36 秒和 1.51 秒**，整轮返回中位数分别为 **11.31 秒和 4.31 秒**。按这 21 组累计，整轮耗时减少了 **61%**。[查看数据和 3 次窗口重排失败案例](docs/live-ax-comparison.md)
+
 <p align="center">
   <img src="docs/resident-ready.png" width="48%" alt="练习窗口的任务输入面板">
   <img src="docs/resident-approval.png" width="48%" alt="示例编辑器的单次审批面板">
   <br><sub>macOS 面板预览 · 左：选择「只读」或「逐步确认」模式；右：单步操作审批界面</sub>
 </p>
+
+**不授予桌面权限也能帮忙测试。** 克隆后用 Node.js 24.24.0 运行 `node experiments/try.mjs`，看看主采集线程暂停时会漏掉多少帧。这个独立实验使用合成画面，无需安装依赖、登录 NEXT 或调用模型。[运行方法](experiments/README.md#zh) · [分享测试结果](https://github.com/Yuzu482/freedive/issues/8) · [反馈回放问题](https://github.com/Yuzu482/freedive/issues/new?template=offline.md)
 
 ## 在 NEXT 中试用
 
@@ -94,11 +98,16 @@ npm run freedive -- --practice
 
 <a id="join"></a>
 
-## 恳请反馈，也在寻找协作者
+## 参与测试与开发
 
-如果你已经拉取并试用了代码，**非常欢迎[提交一个 Issue](https://github.com/Yuzu482/freedive/issues/new/choose)**。无论是安装卡在哪一步、哪次操作等待过久，还是在某个应用上顺利跑通，都非常有价值——哪怕只试了一条指令，也不必先定位原因。
+如果你遇到问题，欢迎[提交 Issue](https://github.com/Yuzu482/freedive/issues/new/choose)。写下你做了什么、预期结果和实际现象就能帮到我们。请隐去凭据、个人路径和会话日志。若使用了 AI 辅助整理，请注明工具和用途。
 
-我们尤其期待能协助以下方向的协作者：**Windows 实机 UIA 验证**、**macOS 窗口切换问题复现**，以及**首次使用说明与引导优化**。你可以在[已有 Issue](https://github.com/Yuzu482/freedive/issues) 中认领任务，也欢迎直接提出你感兴趣的方向。
+| 你手头有 | 可以试一件事 |
+| --- | --- |
+| Git 和 Node.js | [对比备用时钟启用前后的连续漏采](https://github.com/Yuzu482/freedive/issues/8) |
+| Windows x64 | [在练习窗口分别批准和拒绝操作](https://github.com/Yuzu482/freedive/issues/1) |
+| Apple Silicon Mac | [检查切换窗口后旧操作是否失效](https://github.com/Yuzu482/freedive/issues/2) |
+| 想提交第一个 PR | [用模拟快照补充 Windows UIA 控件映射测试](https://github.com/Yuzu482/freedive/issues/4) |
 
 **[进度、已知问题与协作方式](docs/STATUS.md#zh)** · [贡献指南](CONTRIBUTING.md)
 
