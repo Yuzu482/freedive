@@ -589,10 +589,11 @@ test('driver keeps an incomplete audit separate from a completed DSH command and
   }
 })
 
-function flowPanel(t,execute,activate,log=async()=>{}){
+function flowPanel(t,execute,activate,log=async()=>{},practice=false){
   const events=[],leases=[]
   const capture=async()=>{
     const a=lease()
+    if(practice)a.practice=true
     if(leases.length%2){
       Object.assign(a.target,{pid:87,window_id:65,title:'Notebook',bundle:'demo.paper'})
       Object.assign(a.ticket,{pid:87,window_id:65,title:'Notebook'})
@@ -608,10 +609,30 @@ function flowPanel(t,execute,activate,log=async()=>{}){
     await tick()
     return events.at(-1)
   }
-  return {send,leases,run:async goal=>{await send('wake');return send('run',{goal,mode:'act'})}}
+  return {send,leases,events,run:async goal=>{await send('wake');return send('run',{goal,mode:'act'})}}
 }
 const flowGoal='流程：勾选 A；@demo.paper「Notebook」在 Caption 中输入“春；日”；@local.example「Garden」取消勾选 A'
-test('A-B-A switches require new leases, fresh approvals and per-stage journal entries',async t=>{
+const autonomousRoute='流程：自主：查看第一项；@demo.paper「Notebook」自主：查看第二项'
+const fieldTransfer='流程：@demo.paper「Notebook」传递字段 Name 到 Caption'
+// workflow.stages rejects the entire list on Windows or in practice mode,
+// even when the first step alone would be a valid single-window command.
+const crossApp={skip:process.platform==='win32'&&'Windows only supports single-window tasks'}
+for(const profile of process.platform==='win32'?['Windows','practice']:['practice']){
+  test(profile+' rejects cross-app workflows before any prompt, read, write or activation',async t=>{
+    for(const goal of [flowGoal,autonomousRoute,fieldTransfer,'流程：@demo.paper「Notebook」传递窗口标题到 Caption']){
+      const calls=[]
+      const h=flowPanel(t,async e=>{calls.push(e.input.mode);return ok},
+        async()=>{calls.push('activate');return ()=>true},async e=>calls.push(e.phase),profile==='practice')
+      const view=await h.run(goal)
+      assert.equal(view.phase,'error')
+      assert.match(view.message,/已核验 0 条操作指令。.*未执行/)
+      assert.deepEqual(calls,[])
+      assert.equal(h.leases.length,1)
+      assert.ok(!h.events.some(v=>v.phase==='approval'))
+    }
+  })
+}
+test('A-B-A switches require new leases, fresh approvals and per-stage journal entries',crossApp,async t=>{
   const log=[],steps=[],switches=[]
   const h=flowPanel(t,async e=>{
     steps.push([e.lease,e.input.goal])
@@ -635,7 +656,7 @@ test('A-B-A switches require new leases, fresh approvals and per-stage journal e
   assert.deepEqual(log.filter(e=>e.phase==='activation-approved').map(e=>e.index),[2,3])
   assert.equal(new Set(log.map(e=>e.flow)).size,1)
 })
-test('switch refusal, wrong identity, cancellation and failed audit block the next command',async t=>{
+test('switch refusal, wrong identity, cancellation and failed audit block the next command',crossApp,async t=>{
   for(const kind of ['deny','wrong','stop','audit']){
     const wait=Promise.withResolvers()
     let calls=0,activations=0
@@ -704,18 +725,13 @@ test('autonomous input requires an exact literal and the planning revision stays
   }
   assert.equal(checks,1)
 })
-test('practice and stopped tasks cannot cross apps and no data passes between autonomous stages',async t=>{
-  const a=lease()
-  a.practice=true
-  const h=panel(t,async()=>assert.fail(),async()=>a)
-  await h.send('wake')
-  assert.equal((await h.run(flowGoal)).phase,'error')
+test('no data passes between autonomous stages in different apps',crossApp,async t=>{
   const inputs=[]
   const p=flowPanel(t,async e=>{
     inputs.push(e.input.goal)
     return {...ok,answer:'{"done":true}'}
   },async()=>()=>true)
-  const start=await p.run('流程：自主：查看第一项；@demo.paper「Notebook」自主：查看第二项')
+  const start=await p.run(autonomousRoute)
   assert.match(start.detail,/第一项/)
   assert.match((await p.send('answer',{allow:true})).detail,/demo.paper/)
   assert.match((await p.send('answer',{allow:true})).detail,/第二项/)
@@ -772,7 +788,7 @@ test('flattened NEXT overlays require a unique matching numbered child, fresh re
     }
   }
 })
-test('literal transfer requires disclosure approval and a new destination lease, never accepts model text',async t=>{
+test('literal transfer requires disclosure approval and a new destination lease, never accepts model text',crossApp,async t=>{
   for(const kind of ['ok','deny','changed','ambiguous','secure']){
     const writes=[]
     let rev=0
@@ -788,7 +804,7 @@ test('literal transfer requires disclosure approval and a new destination lease,
       writes.push([e.lease.target.bundle,e.input.goal])
       return ok
     },async()=>()=>true)
-    const v=await h.run('流程：@demo.paper「Notebook」传递字段 Name 到 Caption')
+    const v=await h.run(fieldTransfer)
     if(['secure','ambiguous'].includes(kind))assert.equal(v.phase,'error')
     else{
       assert.match(v.detail,/Spring/)
