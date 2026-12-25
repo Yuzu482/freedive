@@ -1351,3 +1351,18 @@ test('manual for the pinned panel excludes general actions without changing the 
   }
   assert.throws(()=>parseInstruction('await fd({"op":"plan","rev":1,"steps":[{"op":"focus","ref":"c1234567890123456"}]})'))
 })
+
+test('malformed pinned two-step ref closes the model path before any tool, approval or native write',async()=>{
+  const calls=[]
+  const d={pinned:{button:'Layers',next:{label:'Reviewed',checked:true}},onDispatch:k=>calls.push(k)}
+  const h=host(undefined,undefined,d)
+  const plan={op:'plan',rev:1,steps:[{op:'click',ref:'c0123456789abcdef'},
+    {op:'ensure',ref:'cfedcba98765432100',checked:true}]}
+  await h.start(plan,'deny')
+  assert.deepEqual(calls,['blocked'])
+  plan.steps[1].ref='cfedcba9876543210'
+  await h.start(plan,'deny')
+  assert.deepEqual(calls,['blocked'])
+  assert.throws(()=>parseInstruction('await fd('+JSON.stringify(plan)+')'))
+  assert.deepEqual(parseInstruction('await fd('+JSON.stringify(plan)+')',true),plan)
+})

@@ -290,3 +290,90 @@ test('a duplicate, late or misjoined preview cannot be silently sealed',()=>{
   assert.equal(late.preview(),undefined)
   assert.throws(()=>late.seal(false),/audit-inconsistent/)
 })
+
+function pair({prepare,before,goal=true,allow=()=>true,mutate=()=>{}}={}){
+  const next={label:'Grids active',checked:goal}
+  const t=new ControlTask(window,{task:'点击 Layers，再勾选 Grids active',
+    button:{label:'Layers',title:window.title,next},dynamic:{},allow})
+  const boot=t.execute({op:'observe'})
+  boot.next()
+  const view=boot.next(scene('plan',before)).value.view
+  const ref=label=>view.rows.find(r=>r.label===label)?.ref
+  const command={op:'plan',rev:view.rev,steps:[
+    {op:'click',ref:ref('Layers')},{op:'ensure',ref:ref(next.label),checked:goal}]}
+  mutate(command,ref)
+  const g=t.execute(command)
+  assert.equal(g.next().value.name,readName)
+  const first=g.next(scene('first',prepare??before)).value
+  assert.equal(first.name,actions[0])
+  assert.equal(first.args.element_token,'first-private-1')
+  assert.deepEqual(t.pendingButton.plan.next,next)
+  return {t,g,done({pending,delivered=true,after}={}){
+    if(pending)Object.assign(t.pendingButton,pending)
+    assert.equal(g.next(delivered).value.name,readName)
+    return g.next(scene('after',after))
+  }}
+}
+const checked=rows=>{rows[3].value='1'}
+const positivePair=both(mark,checked)
+const early={observed:'linked-state',local:'confirmed'}
+test('button pair consumes local proof only with both final values and the real receipt',()=>{
+  for(const [opts,after] of [[{},positivePair],[{before:checked,goal:false},mark]]){
+    const {done}=pair(opts)
+    const result=done({pending:early,after})
+    assert.ok(result.done)
+    assert.equal(result.value.status,'verified')
+    assert.deepEqual(result.value.progress.map(x=>[x.label,x.status]),[['Layers','verified'],['Grids active','verified']])
+    assert.equal(result.value.progress[1].checked,opts.goal??true)
+    assert.doesNotMatch(JSON.stringify(result.value),/private-/)
+  }
+})
+test('serial button pair remints the next token, requires receipt and verifies both states again',()=>{
+  for(const [delivered,final,ok] of [[true,positivePair,true],[false,positivePair,false],[true,mark,false],
+    [true,checked,false],[true,both(positivePair,r=>{r[3].element_token='after-private-3'}),false]]){
+    const {done,g}=pair()
+    const next=done({after:mark})
+    assert.ok(!next.done)
+    assert.equal(next.value.serialAfter,'linked-state')
+    assert.equal(next.value.args.element_token,'after-private-3')
+    assert.equal(g.next(delivered).value.name,readName)
+    const result=g.next(scene('final',final))
+    assert.ok(result.done)
+    assert.equal(result.value.status==='verified',ok)
+    assert.equal(result.value.progress.length,ok?2:0)
+  }
+})
+test('a claimed, denied, lost, invalidated or contradicted local write can never fall through to serial',()=>{
+  for(const patch of [
+    {pending:{local:'claimed'},after:mark},{pending:{local:'stopped'},after:mark},
+    {pending:{local:'sent'}},{pending:{local:'confirmed'}},{pending:{...early,invalidated:true}},
+    {pending:{...early,observed:'button-state'}},{delivered:false},
+    {after:checked},{after:mark},{after:both(positivePair,layer())},
+    {after:both(positivePair,r=>{r[3].frame=frame(3)})},
+    {after:both(positivePair,r=>{r[3].element_token='first-private-3'})},
+    {after:both(positivePair,r=>{r[4].enabled=false})},
+    {after:both(positivePair,r=>{r[3].enabled=false})},
+    {pending:undefined,after:positivePair},{pending:undefined,after:content},
+    {pending:undefined,after:layer()},{pending:{observed:'linked-state',invalidated:true},after:mark},
+  ]){
+    const result=pair().done({pending:early,after:positivePair,...patch})
+    assert.ok(result.done)
+    assert.equal(result.value.status,'delivered-unverified')
+    assert.deepEqual(result.value.progress,[])
+  }
+  const direct=pair({before:r=>{r[1].selected=false}})
+  assert.equal(direct.done({pending:{...early,observed:'button-state'},
+    after:both(positivePair,r=>{r[1].selected=true})}).value.effect,'ambiguous')
+})
+test('no first write for malformed plans or stale, conflicting or missing second targets',()=>{
+  for(const mutate of [
+    c=>c.rev++,c=>c.steps.pop(),c=>c.steps.reverse(),c=>c.steps.push(c.steps[0]),
+    c=>c.steps[1].checked=false,c=>c.steps[1].ref='expired',
+    (c,ref)=>c.steps[1].ref=ref('Layers active'),(c,ref)=>c.steps[0].ref=ref('Layers Copy'),
+  ])assert.throws(()=>pair({mutate}),/plan|candidate|target|pair|step|checkbox/)
+  for(const prepare of [checked,layer(),r=>r.splice(3,1),r=>{r[3].enabled=false},
+    r=>r.push(row(8,'Grids active','AXCheckBox',{value:'0'})),r=>{r[3].parent_index=2}]){
+    assert.throws(()=>pair({prepare}))
+  }
+  assert.throws(()=>pair({allow:c=>c.op==='click'}),/outside-grant/)
+})

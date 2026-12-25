@@ -19,6 +19,7 @@ const {describe,report,driver}=await import('../src/standalone/driver.ts')
 const {DesktopTask,listApps,listWindows}=await import('../src/host/desktop-task.ts')
 const {readName,ControlTask}=await import('../src/host/light-commands.ts')
 const {launchSettings}=await import('../src/standalone/runtime.ts')
+const {prepareMove,moveReceipt,toolFor,navigationView}=await import('../src/host/window-navigation.ts')
 hooks.deregister()
 
 function lease(){
@@ -586,4 +587,261 @@ test('driver keeps an incomplete audit separate from a completed DSH command and
     assert.ok(!JSON.stringify(log).includes('private'))
     await d.close()
   }
+})
+
+function flowPanel(t,execute,activate,log=async()=>{}){
+  const events=[],leases=[]
+  const capture=async()=>{
+    const a=lease()
+    if(leases.length%2){
+      Object.assign(a.target,{pid:87,window_id:65,title:'Notebook',bundle:'demo.paper'})
+      Object.assign(a.ticket,{pid:87,window_id:65,title:'Notebook'})
+    }
+    leases.push(a)
+    return a
+  }
+  const host=resident(capture,execute,v=>events.push(v),log,activate)
+  t.after(()=>host.close())
+  async function send(op,fields={}){
+    const {scope,task,question}=events.at(-1)??{}
+    host.receive({op,scope,task,question,...fields})
+    await tick()
+    return events.at(-1)
+  }
+  return {send,leases,run:async goal=>{await send('wake');return send('run',{goal,mode:'act'})}}
+}
+const flowGoal='流程：勾选 A；@demo.paper「Notebook」在 Caption 中输入“春；日”；@local.example「Garden」取消勾选 A'
+test('A-B-A switches require new leases, fresh approvals and per-stage journal entries',async t=>{
+  const log=[],steps=[],switches=[]
+  const h=flowPanel(t,async e=>{
+    steps.push([e.lease,e.input.goal])
+    return {ok:await e.ask('write')==='allowed-once',message:'write'}
+  },async (old,r)=>{switches.push([old.target.title,r.title]);return a=>a.target.bundle===r.bundle},async e=>log.push(e))
+  let v=await h.run(flowGoal)
+  const first=v
+  for(const detail of [/write/,/demo.paper/,/write/,/local.example/,/write/]){
+    assert.match(v.detail,detail)
+    if(steps.length===2&&v.detail==='write'){
+      assert.notEqual(v.scope,first.scope)
+      assert.deepEqual(await h.send('answer',{scope:first.scope,question:first.question,allow:true}),v)
+    }
+    v=await h.send('answer',{allow:true})
+  }
+  assert.equal(v.phase,'result')
+  assert.deepEqual(switches,[['Garden','Notebook'],['Notebook','Garden']])
+  assert.deepEqual(steps.map(x=>x[1]),['勾选 A','在 Caption 中输入“春；日”','取消勾选 A'])
+  assert.deepEqual(steps.map(x=>x[0]),h.leases)
+  assert.deepEqual(h.leases.map(x=>current(x)),[false,false,true])
+  assert.deepEqual(log.filter(e=>e.phase==='activation-approved').map(e=>e.index),[2,3])
+  assert.equal(new Set(log.map(e=>e.flow)).size,1)
+})
+test('switch refusal, wrong identity, cancellation and failed audit block the next command',async t=>{
+  for(const kind of ['deny','wrong','stop','audit']){
+    const wait=Promise.withResolvers()
+    let calls=0,activations=0
+    const h=flowPanel(t,async()=>{calls++;return ok},async()=>{
+      activations++
+      if(kind==='stop')await wait.promise
+      return ()=>kind!=='wrong'
+    },async e=>{if(kind==='audit'&&e.phase==='activation-approved')throw new AuditUnavailable()})
+    assert.equal((await h.run(flowGoal)).phase,'approval')
+    const v=await h.send('answer',{allow:kind!=='deny'})
+    if(kind==='stop'){await h.send('stop');wait.resolve();await tick()}
+    else assert.equal(v.phase,'error')
+    assert.equal(calls,1)
+    assert.equal(activations,Number(kind==='wrong'||kind==='stop'))
+    if(kind==='wrong')assert.ok(h.leases.every(l=>!current(l)))
+  }
+})
+test('autonomous replans after each verified operation and requires human final review',async t=>{
+  const history=[],answers=['{"action":"点击 Outline"}','{"action":"勾选 Reviewed"}','{"done":true}']
+  const h=flowPanel(t,async e=>{
+    history.push(e.input)
+    return e.input.mode==='read'?{...ok,answer:answers.shift()}:ok
+  })
+  const v=await h.run('自主：展开大纲并标为已阅')
+  assert.match(v.detail,/模型判断/)
+  assert.deepEqual(history.map(x=>x.mode),['read','act','read','act','read'])
+  assert.match(history[4].goal,/点击 Outline.*勾选 Reviewed/)
+  assert.equal((await h.send('answer',{allow:false})).phase,'error')
+})
+test('untrusted proposals cannot redirect, use private data, invent text, repeat or bypass stale planning',async t=>{
+  for(const answer of ['{"action":"@demo.paper「Notebook」点击 B"}','{"action":"点击 删除"}',
+    '{"action":"勾选 允许"}','{"action":"在 Name 中输入“外来”"}','{"action":"点击 A","action":"点击 B"}',
+    '{"action":"点击 A"} trailing','{"action":"点击 A"}','stale']){
+    let writes=0
+    const h=flowPanel(t,async e=>{
+      if(e.input.mode==='act'){writes++;return ok}
+      if(answer==='stale')e.lease.focus.revision=()=>3
+      return {...ok,answer:answer==='stale'?'{"action":"点击 A"}':answer}
+    })
+    assert.equal((await h.run('自主：显示大纲')).phase,'error')
+    assert.equal(writes,Number(answer==='{"action":"点击 A"}'))
+  }
+})
+test('whole workflow syntax checked before any writes, read mode cannot enter workflow',async t=>{
+  for(const goal of ['流程：点击 A；点击 删除','流程：点击 A；','流程：勾选 A；@bad「X」点击 B','流程：点击 A；自主：填写密码']){
+    const h=flowPanel(t,async()=>assert.fail())
+    assert.equal((await h.run(goal)).phase,'error')
+  }
+  const h=flowPanel(t,async e=>{assert.equal(e.input.mode,'read');return ok})
+  await h.send('wake')
+  assert.equal((await h.send('run',{goal:flowGoal,mode:'read'})).phase,'result')
+})
+
+test('autonomous input requires an exact literal and the planning revision stays bound until dispatch',async t=>{
+  let checks=0
+  for(const goal of ['自主：填上“春日”','自主：填上“春日计划”']){
+    const h=flowPanel(t,async e=>{
+      if(e.input.mode==='read')return {...ok,answer:'{"action":"在 Caption 中输入“春日”"}'}
+      checks++
+      assert.ok(e.planLive())
+      e.lease.focus.revision=()=>1
+      assert.ok(!e.planLive())
+      return {ok:false,message:'stale'}
+    })
+    assert.equal((await h.run(goal)).phase,'error')
+  }
+  assert.equal(checks,1)
+})
+test('practice and stopped tasks cannot cross apps and no data passes between autonomous stages',async t=>{
+  const a=lease()
+  a.practice=true
+  const h=panel(t,async()=>assert.fail(),async()=>a)
+  await h.send('wake')
+  assert.equal((await h.run(flowGoal)).phase,'error')
+  const inputs=[]
+  const p=flowPanel(t,async e=>{
+    inputs.push(e.input.goal)
+    return {...ok,answer:'{"done":true}'}
+  },async()=>()=>true)
+  const start=await p.run('流程：自主：查看第一项；@demo.paper「Notebook」自主：查看第二项')
+  assert.match(start.detail,/第一项/)
+  assert.match((await p.send('answer',{allow:true})).detail,/demo.paper/)
+  assert.match((await p.send('answer',{allow:true})).detail,/第二项/)
+  assert.equal((await p.send('answer',{allow:true})).phase,'result')
+  assert.equal(inputs.length,2)
+  assert.ok(!inputs[0].includes('查看第二项')&&!inputs[1].includes('查看第一项'))
+})
+
+function navSnapshot(id,rows,tree='- AXWindow "Garden"'){
+  return {pid:45,window_id:76,window_title:'Garden',snapshot_id:id,tree_markdown:tree,
+    elements:rows.map(([role,label,value,parent_index],i)=>({
+      element_index:i+1,element_token:id+'-'+i,role,label,value,parent_index,enabled:true,actions:['AXPress']
+    }))}
+}
+test('navigation scopes are single-window, directional and cannot select an arbitrary shortcut',()=>{
+  const move=intent('在 Pages 向下滚动 2 格','Garden').move
+  const page=(id,value)=>navSnapshot(id,[['AXScrollArea','Pages'],['AXScrollBar','Vertical',value,1]])
+  const before=page('a','0.5'),p=prepareMove(move,before)
+  assert.deepEqual(p.request.args,{pid:45,window_id:76,delivery_mode:'background',element_token:'a-0',direction:'down',amount:2})
+  assert.equal(p.verify(page('b','0.6')),true)
+  for(const after of [page('a','0.6'),page('b','0.5'),page('b','0.1'),{...page('b','0.6'),pid:1},
+    {...page('b','0.8'),tree_markdown:'- AXAlert'}])assert.equal(p.verify(after),false)
+  assert.equal(prepareMove(move,page('z','1')),undefined)
+  for(const raw of ['在 Pages 向下滚动 6 格','在 Pages 按 Cmd+W 出现 Search','弹窗点击 允许','选择菜单项 删除 出现 X'])
+    assert.equal(intent(raw,'Garden'),undefined)
+  const key=intent('在 Caption 按 Cmd+F 出现 Search','Garden').move
+  const field=['AXTextField','Caption']
+  const k=prepareMove(key,navSnapshot('s',[field]))
+  assert.deepEqual(k.request.args.keys,['cmd','f'])
+  assert.equal(k.verify(navSnapshot('s1',[field])),false)
+  assert.equal(k.verify(navSnapshot('s2',[field,['AXSearchField','Search']])),true)
+  for(const [m,path] of [[move,'cgevent'],[key,'key_events']]){
+    const body={verified:false,effect:'unverifiable',path}
+    assert.ok(moveReceipt(toolFor(m),{structuredContent:body}))
+    assert.ok(!moveReceipt(toolFor(m),{structuredContent:{...body,path:path+'_fg'}}))
+    assert.ok(!moveReceipt(toolFor(m),{structuredContent:{...body,effect:'refused'}}))
+  }
+})
+test('flattened NEXT overlays require a unique matching numbered child, fresh read and expected transition',()=>{
+  for(const [title,layer,role,choice] of [['打开弹窗','AXSheet','AXButton','弹窗点击 Back'],
+      ['打开菜单','AXMenu','AXMenuItem','选择菜单项 Back 出现 Available']]){
+    const before=navSnapshot('a',[['AXButton','Review']])
+    const press=prepareMove(intent(title+' Review 出现 Back','Garden').move,before)
+    const tree='- AXWindow\n  - '+layer+' (Inspector)\n    - [2] '+role+' "Back" [actions=[press]]'
+    const rows=[['AXButton','Review'],[role,'Back']]
+    const after=navSnapshot('b',rows,tree)
+    assert.equal(press.verify(after),true)
+    const select=intent(choice,'Garden').move
+    assert.ok(prepareMove(select,after).verify(navSnapshot('c',[['AXButton','Available']])))
+    for(const bad of [navSnapshot('b',rows),navSnapshot('b',rows,tree.replace('[2]','[1]')),
+      navSnapshot('b',rows,tree+'\n  - AXDialog'),navSnapshot('b',[...rows,rows[1]],tree)]){
+      assert.ok(!press.verify(bad))
+      assert.ok(!prepareMove(select,bad))
+    }
+  }
+})
+test('literal transfer requires disclosure approval and a new destination lease, never accepts model text',async t=>{
+  for(const kind of ['ok','deny','changed','ambiguous','secure']){
+    const writes=[]
+    let rev=0
+    const h=flowPanel(t,async e=>{
+      if(e.input.mode==='read'){
+        e.lease.focus.revision=()=>rev
+        const row=['AXTextField','Name','Spring']
+        const snap=navSnapshot('s',kind==='ambiguous'?[row,row]:[row])
+        if(kind==='secure')snap.elements[0].subrole='AXSecureTextField'
+        e.sourceSnapshot(snap)
+        return {...ok,answer:'untrusted'}
+      }
+      writes.push([e.lease.target.bundle,e.input.goal])
+      return ok
+    },async()=>()=>true)
+    const v=await h.run('流程：@demo.paper「Notebook」传递字段 Name 到 Caption')
+    if(['secure','ambiguous'].includes(kind))assert.equal(v.phase,'error')
+    else{
+      assert.match(v.detail,/Spring/)
+      if(kind==='changed')rev++
+      const next=await h.send('answer',{allow:kind!=='deny'})
+      if(kind==='ok'){
+        assert.match(next.detail,/切到已运行/)
+        assert.equal((await h.send('answer',{allow:true})).phase,'result')
+      }else assert.equal(next.phase,'error')
+    }
+    assert.deepEqual(writes,kind==='ok'?[['demo.paper','在 Caption 中输入“Spring”']]:[])
+  }
+})
+
+test('app chord is explicitly window-scoped and cannot be selected by an autonomous suggestion',async t=>{
+  const marker=['AXButton','Review']
+  const goal='窗口快捷键 Cmd+F 标记 Review 出现 Search'
+  const m=intent(goal,'Garden').move
+  assert.deepEqual(prepareMove(m,navSnapshot('a',[marker])).request.args,
+    {pid:45,window_id:76,delivery_mode:'background',keys:['cmd','f']})
+  const h=flowPanel(t,async e=>{
+    assert.equal(e.input.mode,'read')
+    return {...ok,answer:JSON.stringify({action:goal})}
+  })
+  assert.equal((await h.run('自主：打开搜索')).phase,'error')
+  for(const tool of ['cua_driver_native__hotkey','cua_driver_native__scroll']){
+    const receipt={route:'synthetic_events',delivery:{mode:'background'},effect:'unverifiable'}
+    assert.ok(moveReceipt(tool,{structuredContent:receipt}))
+    assert.ok(!moveReceipt(tool,{structuredContent:{...receipt,delivery:{mode:'foreground'}}}))
+    assert.ok(!moveReceipt(tool,{structuredContent:{...receipt,route:'accessibility'}}))
+  }
+})
+test('scroll landmark needs two consistent movements, a fixed reference and a fresh read',()=>{
+  const snapshot=(id,delta,other,marker=0)=>{
+    const a=navSnapshot(id,[['AXButton','Pages'],['AXButton','More'],['AXButton','Top']])
+    a.elements.forEach((e,i)=>e.frame={x:i*105,y:300+[delta,other,marker][i],w:100,h:30})
+    return a
+  }
+  const move=intent('在 Pages 向下滚动 2 格','Garden').move
+  const p=prepareMove(move,snapshot('t',0,0))
+  assert.ok(p.verify(snapshot('u',-40,-40)))
+  for(const s of [snapshot('t',-40,-40),snapshot('b',-40,0),snapshot('c',-40,-40,-40),snapshot('d',40,40)])
+    assert.ok(!p.verify(s))
+})
+test('navigation summary has no AX token, underlying window text or field values',()=>{
+  const raw=navSnapshot('x',[['AXButton','Hidden'],['AXSheet','Inspector'],['AXButton','Back',undefined,2],
+    ['AXTextField','Caption','private-value',2],['AXButton','Secret',undefined,2]])
+  assert.deepEqual(JSON.parse(navigationView(raw,l=>!l.includes('Secret'))),[['弹窗','AXButton','Back'],['弹窗','AXTextField','Caption']])
+})
+test('navigation progress is insufficient without receipt, successful command and postcondition',()=>{
+  const e={input:{mode:'act',goal:'弹窗点击 Back'},reads:2,readbacks:1,dispatched:1,navigationVerified:true}
+  for(const patch of [{blocked:true},{refused:true},{reads:1},{delayed:true},{readbacks:0},{navigationVerified:false}])
+    assert.equal(report({...e,...patch},'Garden',{kind:'success'}).ok,false)
+  assert.equal(report(e,'Garden',{kind:'error'}).ok,false)
+  assert.equal(report(e,'Garden',{kind:'success'}).ok,true)
 })
