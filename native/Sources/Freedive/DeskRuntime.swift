@@ -1,7 +1,13 @@
 import AppKit
 import PresenceCore
 
-private final class AssistantPanel: NSPanel {
+final class AssistantPanel: NSPanel {
+    private var card: DeskCard? { (contentView as? DeskGlass)?.card }
+    func install(_ card: DeskCard) {
+        let surface = DeskGlass(card: card)
+        setContentSize(surface.bounds.size)
+        contentView = surface
+    }
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
     var dismiss: () -> Void = {}
@@ -11,7 +17,13 @@ private final class AssistantPanel: NSPanel {
             return super.performKeyEquivalent(with: event)
         }
         switch event.charactersIgnoringModifiers {
-        case "v": return firstResponder?.tryToPerform(#selector(NSText.paste(_:)), with: nil) == true
+        case "l":
+            guard let card else { return false }
+            card.editInstruction()
+            return true
+        case "v":
+            if firstResponder === card { card?.editInstruction() }
+            return firstResponder?.tryToPerform(#selector(NSText.paste(_:)), with: nil) == true
         case "c": return firstResponder?.tryToPerform(#selector(NSText.copy(_:)), with: nil) == true
         case "x": return firstResponder?.tryToPerform(#selector(NSText.cut(_:)), with: nil) == true
         case "a": return firstResponder?.tryToPerform(#selector(NSText.selectAll(_:)), with: nil) == true
@@ -26,7 +38,7 @@ final class DeskRuntime: NSObject, NSApplicationDelegate {
     private let shortcut = Shortcut()
     private let binding: String
     private let card = DeskCard(width: 520)
-    private let window = AssistantPanel(contentRect: NSRect(x: 0, y: 0, width: 520, height: DeskCard.height),
+    private let window = AssistantPanel(contentRect: NSRect(x: 0, y: 0, width: 520, height: DeskCard.compactHeight),
                                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
     private var reader = DeskReader()
     private var input: DispatchSourceRead?
@@ -49,7 +61,7 @@ final class DeskRuntime: NSObject, NSApplicationDelegate {
         window.isMovableByWindowBackground = true
         window.isExcludedFromWindowsMenu = true
         window.title = "Freedive"
-        window.contentView = card
+        window.install(card)
         card.emit = { [weak self] message in self?.emit(message) }
         card.dismiss = { [weak self] in self?.hide() }
         window.dismiss = card.dismiss
@@ -60,11 +72,18 @@ final class DeskRuntime: NSObject, NSApplicationDelegate {
         emit(["op":"ready"])
     }
     private func position() {
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main else { return }
+        let current = window.isVisible ? window.screen : nil
+        guard let screen = current ?? NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
+              ?? NSScreen.main else { return }
         let area = screen.visibleFrame
-        let width = max(336, min(520, area.width-32))
-        window.setFrame(NSRect(x: round(area.midX-width/2), y: round(area.minY+min(92, max(0, (area.height-DeskCard.height)/3))),
-                               width: width, height: DeskCard.height), display: true)
+        let width = max(336, min(520, area.width - 32)) + 2 * DeskGlass.margin
+        let height = card.bounds.height + 2 * DeskGlass.margin
+        let initial = NSRect(x: round(area.midX - width / 2), y: area.maxY - 12 - height + DeskGlass.margin,
+                             width: width, height: height)
+        var anchor = window.isVisible ? window.frame : initial
+        anchor.size.width = width
+        window.setFrame(DeskCard.resized(anchor, height: height, in: area), display: false)
+        card.reflow()
     }
     func applicationDidChangeScreenParameters(_ notification: Notification) {
         if window.isVisible { position() }

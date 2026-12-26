@@ -5,14 +5,36 @@ import PresenceCore
 
 final class PanelTests: XCTestCase {
     @MainActor
+    private func image(_ view: NSView, region: NSRect? = nil) throws -> NSBitmapImageRep {
+        view.layoutSubtreeIfNeeded()
+        let rect = region ?? view.bounds
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil,
+            pixelsWide: Int(rect.width * 2), pixelsHigh: Int(rect.height * 2),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        bitmap.size = rect.size
+        view.cacheDisplay(in: rect, to: bitmap)
+        return bitmap
+    }
+    @MainActor
+    private func preview(_ view: NSView, _ name: String) throws {
+        guard let folder = ProcessInfo.processInfo.environment["FREEDIVE_PANEL_PREVIEWS"] else { return }
+        let bitmap = try image(view.window?.contentView ?? view)
+        let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        try data.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name + ".png"))
+    }
+
+    @MainActor
     private func panel(_ width: CGFloat) -> (NSWindow, DeskCard) {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
         let card = DeskCard(width: width)
-        let window = NSPanel(contentRect: card.bounds, styleMask: [.borderless, .nonactivatingPanel],
-                             backing: .buffered, defer: true)
+        let window = AssistantPanel(contentRect: card.bounds, styleMask: [.borderless, .nonactivatingPanel],
+                                    backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        window.contentView = card
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.install(card)
         XCTAssertFalse(window.isVisible)
         return (window, card)
     }
@@ -58,6 +80,9 @@ final class PanelTests: XCTestCase {
             try click("拒绝")
             XCTAssertEqual(events.last?["allow"] as? Bool, false)
             card.render(try message("working"))
+            XCTAssertTrue(field.isHidden)
+            try click("改指令")
+            XCTAssertFalse(field.isHidden)
             let mode = try XCTUnwrap(card.subviews.compactMap { $0 as? NSSegmentedControl }.first)
             mode.selectedSegment = 1
             enter("查看当前状态")
@@ -73,6 +98,177 @@ final class PanelTests: XCTestCase {
             XCTAssertTrue(hidden)
             try click("退出")
             XCTAssertEqual(events.last?["op"] as? String, "quit")
+            XCTAssertFalse(window.isVisible)
+        }
+    }
+
+    func testReflowAndDraftDuringApproval() async throws {
+        try await MainActor.run {
+            for width: CGFloat in [336, 424, 425, 520] {
+                let (window, card) = panel(width)
+                defer { window.close() }
+                let buttons = card.subviews.compactMap { $0 as? NSButton }
+                let field = try XCTUnwrap(card.subviews.compactMap { $0 as? NSTextField }.first { $0.isEditable })
+                let text = try XCTUnwrap(card.subviews.compactMap { $0 as? NSScrollView }.first?.documentView as? NSTextView)
+                var events = [[String:Any]]()
+                card.emit = { events.append($0) }
+                @MainActor func click(_ title: String) throws {
+                    let button = try XCTUnwrap(buttons.first { $0.title == title })
+                    XCTAssertFalse(button.isHidden)
+                    XCTAssertTrue(button.isEnabled)
+                    XCTAssertTrue(NSApp.sendAction(button.action!, to: button.target, from: button))
+                }
+                @MainActor func checkPositions() {
+                    let visible = card.subviews.filter { !$0.isHidden }
+                    for (i, v) in visible.enumerated() {
+                        XCTAssertTrue(card.bounds.contains(v.frame))
+                        XCTAssertTrue(visible.dropFirst(i + 1).allSatisfy { !$0.frame.intersects(v.frame) })
+                    }
+                    XCTAssertFalse(window.isVisible)
+                }
+                checkPositions()
+                XCTAssertEqual(card.bounds.height, DeskCard.compactHeight)
+                let help = "可输入单步指令，或用「自主：」描述目标。\n流程窗口标记 @local.example「文档设置」"
+                card.render(try message("ready", text: help))
+                let compact = card.bounds.height
+                XCTAssertLessThan(compact, 160)
+                XCTAssertTrue(text.string.contains("DeepSeek"))
+                XCTAssertFalse(text.string.contains("@local.example"))
+                try click("帮助")
+                checkPositions()
+                XCTAssertGreaterThan(card.bounds.height, compact)
+                XCTAssertTrue(text.string.contains(help))
+                try click("帮助")
+                XCTAssertEqual(card.bounds.height, compact)
+                field.stringValue = "/stop"
+                card.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+                checkPositions()
+                XCTAssertGreaterThan(card.bounds.height, compact)
+                field.stringValue = "勾选 同步网格"
+                card.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+                XCTAssertEqual(card.bounds.height, compact)
+                try click("开始")
+                card.render(try message("working", text: "正在核对控件"))
+                checkPositions()
+                XCTAssertTrue(field.isHidden)
+                XCTAssertLessThan(card.bounds.height, compact)
+                card.render(try message("approval"))
+                checkPositions()
+                XCTAssertTrue(text.string.contains("原指令  勾选 同步网格"))
+                XCTAssertTrue(text.string.contains("文档设置"))
+                try click("改指令")
+                field.stringValue = "取消勾选 标尺"
+                card.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+                card.render(try message("working"))
+                card.render(try message("approval", text: "勾选 “标尺”"))
+                checkPositions()
+                XCTAssertFalse(field.isHidden)
+                XCTAssertEqual(field.stringValue, "取消勾选 标尺")
+                XCTAssertTrue(text.string.contains("勾选 “标尺”"))
+                XCTAssertEqual(events.count, 1)
+                try click("替换")
+                XCTAssertEqual(events.last?["op"] as? String, "replace")
+                XCTAssertEqual(events.last?["goal"] as? String, "取消勾选 标尺")
+                card.opening()
+                checkPositions()
+                XCTAssertTrue(field.stringValue.isEmpty)
+                XCTAssertFalse(buttons.contains { $0.title == "允许这一次" && !$0.isHidden })
+            }
+        }
+    }
+
+    func testPanelStaysOnScreenWhileGrowing() async {
+        await MainActor.run {
+            let screen = NSRect(x: -1280, y: 40, width: 1280, height: 720)
+            var frame = NSRect(x: -940, y: 600, width: 520, height: 80)
+            let grown = DeskCard.resized(frame, height: 322, in: screen)
+            XCTAssertEqual(grown.maxY, frame.maxY)
+            XCTAssertEqual(grown.minX, frame.minX)
+            frame.origin = NSPoint(x: -330, y: 55)
+            let clamped = DeskCard.resized(frame, height: 322, in: screen)
+            XCTAssertTrue(screen.contains(clamped))
+            XCTAssertEqual(clamped.minY, screen.minY)
+        }
+    }
+
+    func testGlassKeepsControlsReachableAndRespectsAccessibility() async throws {
+        try await MainActor.run {
+            for width: CGFloat in [336, 520] {
+                let (window, card) = panel(width)
+                defer { window.close() }
+                let surface = try XCTUnwrap(window.contentView as? DeskGlass)
+                let backdrop = try XCTUnwrap(surface.subviews.compactMap { $0 as? NSVisualEffectView }.first)
+                XCTAssertEqual(backdrop.blendingMode, .behindWindow)
+                #if compiler(>=6.2)
+                if #available(macOS 26.0, *) {
+                    let glass = try XCTUnwrap(surface.subviews.compactMap { $0 as? NSGlassEffectView }.first)
+                    XCTAssertTrue(glass.contentView === card)
+                }
+                #endif
+                @MainActor func checkControls() {
+                    surface.layoutSubtreeIfNeeded()
+                    let lens = surface.bounds.insetBy(dx: DeskGlass.margin, dy: DeskGlass.margin)
+                    XCTAssertEqual(surface.convert(card.bounds, from: card), lens)
+                    XCTAssertEqual(card.bounds.width, width)
+                    for control in card.subviews.compactMap({ $0 as? NSControl }) where !control.isHidden {
+                        if let field = control as? NSTextField, !field.isEditable { continue }
+                        let center = NSPoint(x: control.bounds.midX, y: control.bounds.midY)
+                        let point = control.convert(center, to: surface.superview)
+                        let hit = surface.hitTest(point)
+                        XCTAssertTrue(hit === control || hit?.isDescendant(of: control) == true)
+                    }
+                }
+                surface.adapt(solid: false, motion: true)
+                card.render(try message("ready"))
+                checkControls()
+                card.render(try message("working"))
+                checkControls()
+                let stroke = try XCTUnwrap(surface.layer?.sublayers?.first { $0.animation(forKey: "sweep") != nil })
+                XCTAssertFalse(stroke.isHidden)
+                surface.adapt(solid: false, motion: false)
+                XCTAssertTrue(stroke.isHidden)
+                XCTAssertNil(stroke.animation(forKey: "sweep"))
+                XCTAssertFalse(backdrop.isHidden)
+                surface.adapt(solid: true, motion: true)
+                XCTAssertTrue(card.solidBackground)
+                XCTAssertTrue(backdrop.isHidden)
+                XCTAssertTrue(stroke.isHidden)
+                checkControls()
+                surface.adapt(solid: false, motion: true)
+                XCTAssertFalse(card.solidBackground)
+                XCTAssertFalse(stroke.isHidden)
+                card.render(try message("approval"))
+                checkControls()
+                XCTAssertTrue(stroke.isHidden)
+                XCTAssertNil(stroke.animation(forKey: "sweep"))
+                card.editInstruction()
+                checkControls()
+                card.opening()
+                checkControls()
+                XCTAssertFalse(window.isVisible)
+            }
+        }
+    }
+
+    func testCompactEditorShortcutDoesNotApprove() async throws {
+        try await MainActor.run {
+            let (window, card) = panel(520)
+            defer { window.close() }
+            var events = [[String:Any]]()
+            card.emit = { events.append($0) }
+            let field = try XCTUnwrap(card.subviews.compactMap { $0 as? NSTextField }.first { $0.isEditable })
+            card.render(try message("ready"))
+            card.render(try message("approval"))
+            XCTAssertTrue(field.isHidden)
+            XCTAssertTrue(window.firstResponder === card)
+            let shortcut = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                timestamp: 0, windowNumber: 0, context: nil, characters: "l", charactersIgnoringModifiers: "l",
+                isARepeat: false, keyCode: 37))
+            XCTAssertTrue(window.performKeyEquivalent(with: shortcut))
+            XCTAssertFalse(field.isHidden)
+            XCTAssertTrue(window.firstResponder === field.currentEditor())
+            XCTAssertTrue(card.control(field, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:))))
+            XCTAssertTrue(events.isEmpty)
             XCTAssertFalse(window.isVisible)
         }
     }
@@ -105,16 +301,12 @@ final class PanelTests: XCTestCase {
                 let text = try XCTUnwrap(scroll.documentView as? NSTextView)
                 XCTAssertTrue(text.string.contains("勾选 网格 和 标尺"))
                 XCTAssertFalse(text.string.contains("显示网格"))
-                if let folder = ProcessInfo.processInfo.environment["FREEDIVE_PANEL_PREVIEWS"] {
-                    let image = try XCTUnwrap(card.bitmapImageRepForCachingDisplay(in: card.bounds))
-                    card.cacheDisplay(in: card.bounds, to: image)
-                    let data = try XCTUnwrap(image.representation(using: .png, properties: [:]))
-                    try data.write(to: URL(fileURLWithPath: folder).appendingPathComponent("example-\(Int(width)).png"))
-                }
+                try preview(card, "example-\(Int(width))")
                 XCTAssertTrue(NSApp.sendAction(fill.action!, to: fill.target, from: fill))
                 XCTAssertEqual(field.stringValue, "勾选 网格 和 标尺")
                 XCTAssertTrue(events.isEmpty)
                 XCTAssertTrue(send.isEnabled)
+                try preview(card, "filled-\(Int(width))")
                 field.stringValue = "自己的草稿"
                 card.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
                 XCTAssertFalse(fill.isEnabled)
@@ -155,6 +347,26 @@ final class PanelTests: XCTestCase {
             let buttons = board.subviews.compactMap { $0 as? NSButton }
             XCTAssertEqual(buttons.map(\.title), ["网格","标尺","参考线"])
             XCTAssertTrue(buttons.allSatisfy { $0.state == .off })
+            try preview(board, "practice-empty")
+            // Compare the picture alone, excluding both the checkboxes and status.
+            @MainActor func artwork() throws -> Data {
+                let rect = NSRect(x: 0, y: 0, width: board.bounds.width, height: 186)
+                let bitmap = try image(board, region: rect)
+                let bytes = try XCTUnwrap(bitmap.bitmapData)
+                return Data(bytes: bytes, count: bitmap.bytesPerRow * bitmap.pixelsHigh)
+            }
+            let initial = try artwork()
+            var layers: Set<Data> = [initial]
+            for item in buttons {
+                item.state = .on
+                XCTAssertTrue(NSApp.sendAction(item.action!, to: item.target, from: item))
+                let layer = try artwork()
+                XCTAssertTrue(layers.insert(layer).inserted)
+                item.state = .off
+                XCTAssertTrue(NSApp.sendAction(item.action!, to: item.target, from: item))
+                let restored = try artwork()
+                XCTAssertTrue(initial == restored)
+            }
             for item in board.subviews {
                 XCTAssertTrue(board.bounds.contains(item.frame))
                 if let label = item as? NSTextField {
@@ -167,12 +379,12 @@ final class PanelTests: XCTestCase {
             }
             let status = try XCTUnwrap(board.subviews.first(where: { $0.identifier?.rawValue == "practice-selection" }) as? NSTextField)
             XCTAssertEqual(status.stringValue, "已选中   网格、标尺")
-            if let folder = ProcessInfo.processInfo.environment["FREEDIVE_PANEL_PREVIEWS"] {
-                let image = try XCTUnwrap(board.bitmapImageRepForCachingDisplay(in: board.bounds))
-                board.cacheDisplay(in: board.bounds, to: image)
-                let data = try XCTUnwrap(image.representation(using: .png, properties: [:]))
-                try data.write(to: URL(fileURLWithPath: folder).appendingPathComponent("practice.png"))
-            }
+            try preview(board, "practice")
+            let guides = buttons[2]
+            guides.state = .on
+            XCTAssertTrue(NSApp.sendAction(guides.action!, to: guides.target, from: guides))
+            XCTAssertEqual(status.stringValue, "已选中   网格、标尺、参考线")
+            try preview(board, "practice-guides")
             XCTAssertFalse(window.isVisible)
         }
     }
@@ -252,12 +464,7 @@ final class PanelTests: XCTestCase {
                     for b in buttons {
                         XCTAssertLessThan((b.title as NSString).size(withAttributes: [.font:NSFont.systemFont(ofSize:13)]).width, b.frame.width)
                     }
-                    if let folder = ProcessInfo.processInfo.environment["FREEDIVE_PANEL_PREVIEWS"] {
-                        let image = try XCTUnwrap(card.bitmapImageRepForCachingDisplay(in: card.bounds))
-                        card.cacheDisplay(in: card.bounds, to: image)
-                        let data = try XCTUnwrap(image.representation(using: .png, properties: [:]))
-                        try data.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(phase)-\(Int(width)).png"))
-                    }
+                    try preview(card, "\(phase)-\(Int(width))")
                     let scroller = try XCTUnwrap(visible.compactMap { $0 as? NSScrollView }.first)
                     if phase == "result", let textView = scroller.documentView as? NSTextView {
                         textView.layoutManager?.ensureLayout(for: textView.textContainer!)

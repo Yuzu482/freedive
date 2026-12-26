@@ -1,96 +1,78 @@
 import AppKit
 import PresenceCore
 
-private let mint = NSColor(srgbRed: 0.43, green: 0.93, blue: 0.83, alpha: 1)
-private let ink = NSColor(srgbRed: 0.066, green: 0.092, blue: 0.118, alpha: 1)
-private let dim = NSColor(srgbRed: 0.68, green: 0.74, blue: 0.79, alpha: 1)
-private let rose = NSColor(srgbRed: 1, green: 0.68, blue: 0.64, alpha: 1)
-
-private final class DeskButton: NSButton {
-    enum Style { case normal, positive, destructive, subtle }
-    var style: Style = .normal
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func draw(_ dirtyRect: NSRect) {
-        let color = style == .positive ? mint : style == .destructive ? rose : NSColor.white
-        let fill: CGFloat = style == .positive ? 1 : style == .subtle ? 0 : 0.09
-        color.withAlphaComponent(isHighlighted ? 0.5 : isEnabled ? fill : 0.055).setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 9, yRadius: 9).fill()
-        let text = NSAttributedString(string: title, attributes: [
-            .font: NSFont.systemFont(ofSize: 13, weight: .medium),
-            .foregroundColor: !isEnabled ? dim.withAlphaComponent(0.48) :
-                style == .positive ? ink : style == .subtle ? dim : color
-        ])
-        let size = text.size()
-        text.draw(at: NSPoint(x: (bounds.width-size.width)/2, y: (bounds.height-size.height)/2))
-    }
-}
-
 @MainActor
 final class DeskCard: NSView, NSTextFieldDelegate {
-    static let height: CGFloat = 364
-    private let brand = NSTextField(labelWithString: "Freedive")
-    private let state = NSTextField(labelWithString: "")
+    static let compactHeight: CGFloat = 56
     private let target = NSTextField(labelWithString: "")
     private let prompt = NSTextField()
-    private let mode = NSSegmentedControl(labels: ["逐步确认", "只读"], trackingMode: .selectOne, target: nil, action: nil)
+    private let mode = DeskMode(labels: ["逐步确认", "只读"], trackingMode: .selectOne, target: nil, action: nil)
     private let output = NSTextView()
     private let scroll = NSScrollView()
     private let caption = NSTextField(labelWithString: "")
     private let hint = NSTextField(labelWithString: "")
-    private let send = DeskButton(), stop = DeskButton(), yes = DeskButton(), no = DeskButton()
-    private let hide = DeskButton(), quit = DeskButton(), example = DeskButton()
+    private let send = DeskButton("开始", .submit)
+    private let stop = DeskButton("停止", .stop)
+    private let yes = DeskButton("允许这一次", .approve)
+    private let no = DeskButton("拒绝", .decline)
+    private let hide = DeskButton("收起", .icon("chevron.up"))
+    private let quit = DeskButton("退出", .icon("power"))
+    private let info = DeskButton("帮助", .icon("info.circle"))
+    private let example = DeskButton("填入示例", .link)
+    private let edit = DeskButton("改指令", .link)
     private var view: DeskView?
     private var waiting = false
     private var lastGoal = ""
+    private var expanded = false
+    private var replacing = false
+    var solidBackground = false { didSet { needsDisplay = true } }
     var emit: ([String: Any]) -> Void = { _ in }
     var dismiss: () -> Void = {}
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
 
     init(width: CGFloat) {
-        super.init(frame: NSRect(x: 0, y: 0, width: width, height: Self.height))
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: Self.compactHeight))
         appearance = NSAppearance(named: .darkAqua)
-        func label(_ text: NSTextField, _ size: CGFloat, _ color: NSColor, _ weight: NSFont.Weight = .regular) {
-            text.textColor = color
-            text.font = .systemFont(ofSize: size, weight: weight)
-            text.lineBreakMode = .byTruncatingTail
-            text.maximumNumberOfLines = 1
-            addSubview(text)
+        setAccessibilityLabel("Freedive")
+        for label in [target, caption, hint] {
+            label.font = .systemFont(ofSize: 13, weight: .medium)
+            label.textColor = DeskStyle.mist
+            label.lineBreakMode = .byTruncatingTail
+            label.maximumNumberOfLines = 1
+            addSubview(label)
         }
-        func button(_ b: DeskButton, _ title: String, _ style: DeskButton.Style, _ action: Selector) {
-            b.title = title
-            b.setAccessibilityLabel(title)
-            b.style = style
+        target.lineBreakMode = .byTruncatingMiddle
+        hint.textColor = DeskStyle.coral
+        hint.font = .systemFont(ofSize: 12)
+        hint.stringValue = "请用一行短句，限 800 字，不能以命令开头。"
+        func button(_ b: DeskButton, _ action: Selector, _ help: String) {
+            b.toolTip = help
             b.target = self
             b.action = action
-            b.isBordered = false
-            b.setButtonType(.momentaryChange)
-            b.keyEquivalent = ""
             addSubview(b)
         }
-        label(brand, 17, .white, .semibold)
-        label(state, 12, mint, .medium)
-        label(target, 13, .white, .medium)
-        label(caption, 12, dim)
-        label(hint, 11, dim)
-        button(send, "开始", .positive, #selector(submit))
-        button(example, "填入示例", .normal, #selector(fillExample))
-        example.toolTip = "仅填写空白指令框。请核对后再点开始。"
-        button(yes, "允许这一次", .positive, #selector(approve))
-        button(no, "拒绝", .normal, #selector(reject))
-        button(stop, "停止", .destructive, #selector(cancelTask))
-        button(quit, "退出", .subtle, #selector(terminate))
-        button(hide, "收起", .subtle, #selector(conceal))
-        hide.toolTip = "停止当前任务并收起（Esc）"
-        quit.toolTip = "退出 Freedive 并释放快捷键"
+        button(send, #selector(submit), "回车提交")
+        button(example, #selector(fillExample), "只填入空白指令框，不会自动提交")
+        button(yes, #selector(approve), "只允许上面这次操作")
+        button(no, #selector(reject), "拒绝这次操作")
+        button(stop, #selector(cancelTask), "停止后续操作")
+        button(quit, #selector(terminate), "退出 Freedive 并释放快捷键")
+        button(hide, #selector(conceal), "停止当前任务并收起（Esc）")
+        button(info, #selector(toggleHelp), "指令帮助和流程窗口标记")
+        button(edit, #selector(editInstruction), "输入新指令，提交后替换当前任务（⌘L）")
         mode.selectedSegment = 0
         mode.segmentStyle = .rounded
-        mode.controlSize = .regular
+        mode.controlSize = .small
+        mode.font = .systemFont(ofSize: 12, weight: .medium)
+        mode.setWidth(66, forSegment: 0)
+        mode.setWidth(46, forSegment: 1)
+        mode.setAccessibilityLabel("下一条指令的权限")
         mode.target = self
         mode.action = #selector(selectTaskMode)
         addSubview(mode)
-        prompt.font = .systemFont(ofSize: 15)
-        prompt.textColor = .white
+        prompt.font = .systemFont(ofSize: 18)
+        prompt.textColor = DeskStyle.paper
         prompt.isBordered = false
         prompt.drawsBackground = false
         prompt.focusRingType = .none
@@ -107,13 +89,11 @@ final class DeskCard: NSView, NSTextFieldDelegate {
         output.drawsBackground = false
         output.textContainerInset = NSSize(width: 0, height: 0)
         output.textContainer?.lineFragmentPadding = 0
-        output.textContainer?.lineBreakMode = .byCharWrapping
+        output.textContainer?.lineBreakMode = .byWordWrapping
         output.isVerticallyResizable = true
         output.isHorizontallyResizable = false
         output.isEditable = false
         output.isSelectable = true
-        output.font = .systemFont(ofSize: 14)
-        output.textColor = .white
         output.isRichText = false
         output.textContainer?.widthTracksTextView = true
         output.autoresizingMask = [.width]
@@ -128,167 +108,264 @@ final class DeskCard: NSView, NSTextFieldDelegate {
     required init?(coder: NSCoder) { nil }
 
     override func draw(_ dirtyRect: NSRect) {
-        let shell = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.6, dy: 0.6), xRadius: 22, yRadius: 22)
-        NSGradient(starting: NSColor(srgbRed: 0.10, green: 0.145, blue: 0.17, alpha: 1),
-                   ending: ink)?.draw(in: shell, angle: 68)
-        NSColor.white.withAlphaComponent(0.16).setStroke()
-        shell.stroke()
-        for i in 0..<3 {
-            let wave = NSBezierPath()
-            wave.lineWidth = 2.4
-            wave.lineCapStyle = .round
-            let y = CGFloat(21 + i * 6)
-            wave.move(to: NSPoint(x: 22, y: y))
-            wave.curve(to: NSPoint(x: 43, y: y-2),
-                       controlPoint1: NSPoint(x: 30, y: y+7), controlPoint2: NSPoint(x: 34, y: y-7))
-            mint.withAlphaComponent(1-CGFloat(i)*0.22).setStroke()
-            wave.stroke()
-        }
-        NSColor.white.withAlphaComponent(0.085).setFill()
-        NSRect(x: 20, y: 51, width: bounds.width-40, height: 1).fill()
-        let field = NSBezierPath(roundedRect: NSRect(x: 18, y: 93, width: bounds.width-36, height: 50), xRadius: 12, yRadius: 12)
-        NSColor.black.withAlphaComponent(0.2).setFill()
-        field.fill()
-        (prompt.isEnabled ? mint.withAlphaComponent(0.45) : NSColor.white.withAlphaComponent(0.1)).setStroke()
-        field.stroke()
+        DeskStyle.drawShell(in: bounds, solid: solidBackground)
     }
-    override func layout() {
-        super.layout()
+
+    // Measure the formatted text at the real width. Only the reading area
+    // scrolls. The editor and the per-action consent controls stay reachable.
+    func reflow() {
         let w = bounds.width
+        let narrow = w < 425
         func place(_ v: NSView, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) {
             v.frame = NSRect(x: x, y: y, width: width, height: height)
         }
-        place(brand, 51, 15, 86, 24)
-        place(state, 142, 19, w-256, 18)
-        place(quit, w-109, 11, 45, 31)
-        place(hide, w-62, 11, 46, 31)
-        place(target, 20, 64, w-40, 19)
-        place(prompt, 31, 108, w-137, 23)
-        place(send, w-96, 101, 70, 34)
-        place(mode, 17, 152, 156, 28)
-        place(hint, 182, 157, w-199, 18)
-        place(caption, 20, 196, w-40, 18)
-        place(scroll, 22, 220, w-44, (stop.isHidden && yes.isHidden && example.isHidden) ? 121 : 78)
-        place(example, w-118, 310, 100, 36)
-        output.frame.size.width = scroll.contentSize.width
-        place(stop, 18, 310, 68, 36)
-        place(no, w-216, 310, 74, 36)
-        place(yes, w-132, 310, 114, 36)
-    }
-    private func body(_ value: String) {
-        output.string = value
-        output.scrollToBeginningOfDocument(nil)
-        output.setAccessibilityLabel(value)
-        needsLayout = true
+        let editing = !prompt.isHidden
+        if let view, view.canAnswer {
+            target.stringValue = narrow && !editing ? "待确认 · 60 秒" : view.message + "  ·  60 秒内有效"
+        }
+        let row: CGFloat = editing ? 54 : 12
+        place(prompt, 63, 15, w - 163, 27)
+        place(send, w - 87, 11, 74, 34)
+        place(hide, w - 44, row, 31, 30)
+        place(quit, w - 76, row, 31, 30)
+        place(info, w - 108, row, 31, 30)
+        place(edit, w - 144, row, 63, 30)
+        let end = !edit.isHidden ? w - 148 : info.isHidden ? w - 83 : w - 114
+        let wrap = narrow && editing
+        place(mode, wrap ? 17 : end - 124, row + 2, 124, 26)
+        let start: CGFloat = editing ? 18 : 62
+        let right = wrap ? w - 18 : editing ? end - 135 : end
+        place(target, start, wrap ? row + 34 : row + 6, right - start, 20)
+        var y = row + (wrap ? 61 : 37)
+        if !hint.isHidden {
+            place(hint, 18, y, w - 36, 19)
+            y += 22
+        }
+        if !caption.isHidden {
+            place(caption, 18, y, w - 36, 20)
+            y += 25
+        }
+        if !scroll.isHidden {
+            let inline = !example.isHidden && !narrow && view?.phase == .ready
+            let running = !stop.isHidden && yes.isHidden
+            let indent: CGFloat = running && !editing && !narrow ? 64 : 20
+            let width = w - indent - 20 - (inline ? 91 : running ? 65 : 0)
+            output.frame.size.width = width
+            var measured: CGFloat = 20
+            if let manager = output.layoutManager, let box = output.textContainer {
+                manager.ensureLayout(for: box)
+                measured = max(measured, ceil(manager.usedRect(for: box).height) + 3)
+            }
+            let height = min(measured, 176)
+            place(scroll, indent, y, width, height)
+            output.frame.size = NSSize(width: width, height: max(height, measured))
+            if inline { place(example, w - 100, y + floor((height - 30) / 2), 86, 30) }
+            if running { place(stop, w - 73, y - 4, 60, 32) }
+            y += running ? max(26, height) : height
+            if !example.isHidden && !inline {
+                place(example, w - 100, y + 4, 86, 30)
+                y += 34
+            }
+            if !yes.isHidden {
+                y += 12
+                place(stop, 11, y, 60, 34)
+                place(no, w - 207, y, 68, 34)
+                place(yes, w - 130, y, 114, 34)
+                y += 34
+            }
+            y += 14
+        }
+        let height = max(Self.compactHeight, y)
+        if bounds.height != height {
+            if let window {
+                let padding = window.contentView is DeskGlass ? DeskGlass.margin * 2 : 0
+                let frame = Self.resized(window.frame, height: height + padding, in: window.screen?.visibleFrame)
+                window.setFrame(frame, display: false)
+                window.invalidateShadow()
+            } else {
+                setFrameSize(NSSize(width: w, height: height))
+            }
+        }
         needsDisplay = true
     }
+
+    // Expanding after a drag keeps the editor under the same screen point.
+    static func resized(_ frame: NSRect, height: CGFloat, in area: NSRect?) -> NSRect {
+        var result = NSRect(x: frame.minX, y: frame.maxY - height, width: frame.width, height: height)
+        if let area {
+            result.origin.x = max(area.minX, min(result.minX, area.maxX - result.width))
+            result.origin.y = max(area.minY, min(result.minY, area.maxY - result.height))
+        }
+        return result
+    }
+
     func opening() {
         view = nil
         waiting = true
         lastGoal = ""
+        expanded = false
+        replacing = false
         prompt.stringValue = ""
-        state.stringValue = "连接中"
-        state.textColor = mint
-        target.stringValue = "正在核对当前窗口…"
-        target.toolTip = nil
-        caption.toolTip = nil
-        caption.textColor = dim
-        hint.stringValue = ""
-        caption.stringValue = "当前窗口"
-        stop.isHidden = true
-        yes.isHidden = true
-        no.isHidden = true
-        updateInput()
-        body("未提交任务前不会读取控件。")
+        refresh()
     }
-    func focus() {
-        if prompt.isEnabled { window?.makeFirstResponder(prompt) }
+    private func focus() {
+        if prompt.isEnabled { window?.makeFirstResponder(prompt.isHidden ? self : prompt) }
+    }
+    @objc func editInstruction() {
+        guard !waiting else { return }
+        if !edit.isHidden {
+            replacing = true
+            refresh()
+        }
+        focus()
+    }
+    override func keyDown(with event: NSEvent) {
+        // A printable keystroke opens the editor. Return, Esc, and shortcuts
+        // stay with AppKit and can never select the affirmative action.
+        if !edit.isHidden, event.modifierFlags.intersection([.command, .control, .function]).isEmpty,
+           let value = event.charactersIgnoringModifiers, !value.isEmpty,
+           value.rangeOfCharacter(from: .controlCharacters) == nil {
+            editInstruction()
+            if let editor = prompt.currentEditor() { editor.keyDown(with: event); return }
+        }
+        super.keyDown(with: event)
     }
     func render(_ next: DeskView) {
-        let first = view?.scope == nil && next.scope != nil
+        let promptWasHidden = prompt.isHidden
+        let editWasHidden = edit.isHidden
+        if view?.task != next.task { replacing = false }
+        if next.scope != view?.scope || next.phase != .ready { expanded = false }
         view = next
         waiting = false
-        state.stringValue = [.ready: "已就绪", .opening: "连接中", .working: "执行中", .approval: "待确认",
-                             .result: "本轮结束", .error: "请核对", .stopping: "停止中"][next.phase] ?? ""
-        state.textColor = next.phase == .error ? rose : mint
-        let label = [next.app, next.title].compactMap { $0 }.joined(separator: "   /   ")
-        target.stringValue = label.isEmpty ? "未绑定窗口" : label
-        target.toolTip = label
-        stop.isHidden = !next.canReplace
-        yes.isHidden = !next.canAnswer
-        no.isHidden = !next.canAnswer
-        if next.canAnswer {
-            caption.stringValue = next.message + "   ·   60 秒内有效"
-            caption.toolTip = nil
-            caption.textColor = mint
-            body((next.detail ?? "")+"\n当前窗口  "+label+(lastGoal.isEmpty ? "" : "\n原指令  "+lastGoal))
-        } else {
-            caption.textColor = dim
-            caption.stringValue = lastGoal.isEmpty ? "使用提示" : "本轮指令   "+lastGoal
-            caption.toolTip = lastGoal
-            if next.phase == .ready && next.practice == true {
-                showExampleHint()
-            } else {
-                body(next.phase == .ready
-                     ? "指令和授权窗口的控件摘要会发给 DeepSeek。请避开敏感窗口。未经确认切换窗口会停止任务。\n\n" + next.message
-                     : next.message)
-            }
+        refresh()
+        if promptWasHidden != prompt.isHidden || editWasHidden != edit.isHidden { focus() }
+    }
+
+    private func refresh() {
+        let text = NSMutableAttributedString()
+        func line(_ string: String, _ size: CGFloat, _ color: NSColor, _ weight: NSFont.Weight = .regular) {
+            guard !string.isEmpty else { return }
+            let style = NSMutableParagraphStyle()
+            style.lineBreakMode = .byWordWrapping
+            style.lineSpacing = 2
+            style.paragraphSpacing = 4
+            text.append(NSAttributedString(string: (text.length > 0 ? "\n" : "") + string, attributes: [
+                .font: NSFont.systemFont(ofSize: size, weight: weight),
+                .foregroundColor: color, .paragraphStyle: style
+            ]))
         }
-        updateInput()
-        if first { focus() }
+        let active = view?.canRun == true || view?.canReplace == true
+        let consent = view?.canAnswer == true
+        let phase = view?.phase
+        let label = [view?.app, view?.title].compactMap { $0 }.joined(separator: "  ›  ")
+        let opening = view == nil || phase == .opening
+        let ready = phase == .ready
+        let compact = view?.canReplace == true && !replacing && prompt.stringValue.isEmpty
+        let running = compact && phase == .working
+        if opening {
+            target.stringValue = view?.message ?? "正在确认前台窗口…"
+        } else {
+            target.stringValue = (running ? "执行中   ·   " : "") + (label.isEmpty ? "未绑定窗口" : label)
+        }
+        target.toolTip = label.isEmpty ? nil : label
+        target.textColor = consent ? DeskStyle.ice : running ? DeskStyle.mist : DeskStyle.paper
+        edit.isHidden = !compact
+        prompt.isHidden = !active || compact
+        send.isHidden = prompt.isHidden
+        mode.isHidden = prompt.isHidden
+        scroll.isHidden = opening
+        stop.isHidden = view?.canReplace != true
+        yes.isHidden = !consent
+        no.isHidden = !consent
+        info.isHidden = !ready || view?.practice == true
+        info.setAccessibilityLabel(expanded ? "收起指令帮助" : "展开指令帮助")
+        caption.isHidden = ready || opening || consent || running
+        caption.textColor = phase == .error ? DeskStyle.coral : DeskStyle.ice
+        let state = [DeskView.Phase.working: "执行中", .stopping: "停止中", .result: "本轮结束",
+                     .error: "请核对", .approval: "等待确认"][phase ?? .opening] ?? ""
+        caption.stringValue = state + (lastGoal.isEmpty ? "" : "   ·   " + lastGoal)
+        caption.toolTip = lastGoal
+        if let view, consent, let detail = view.detail {
+            let parts = detail.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+            line(String(parts[0]), 17, DeskStyle.paper, .medium)
+            if parts.count > 1 { line(String(parts[1]), 14, DeskStyle.paper) }
+            line("当前窗口  " + label, 13, DeskStyle.mist)
+            if !lastGoal.isEmpty { line("原指令  " + lastGoal, 13, DeskStyle.mist) }
+        } else if ready {
+            if let sample { line(sample, 14, DeskStyle.paper, .medium) }
+            line("指令和控件摘要会发给 DeepSeek，请避开敏感窗口。", 12, DeskStyle.mist)
+            if expanded, let view {
+                line(view.message, 13, DeskStyle.paper)
+                line("未经确认切换窗口会停止任务。按 Esc 停止并收起。", 12, DeskStyle.mist)
+            }
+        } else if let view, !opening {
+            line(view.message, running ? 15 : 14, DeskStyle.paper)
+        }
+        output.textStorage?.setAttributedString(text)
+        output.setAccessibilityLabel(text.string)
+        updateInput(resizing: false)
+        reflow()
+        (window?.contentView as? DeskGlass)?.setWorking(phase == .working)
+        output.scrollToBeginningOfDocument(nil)
     }
     private var sample: String? {
-        guard let view, view.practice == true, view.canRun else { return nil }
+        guard let view, view.practice == true, view.canRun, prompt.stringValue.isEmpty else { return nil }
         if mode.selectedSegment == 1 { return PracticeView.readExample }
         return view.phase == .ready ? PracticeView.writeExample : nil
     }
-    private func showExampleHint() {
-        guard let sample else { return }
-        let action = mode.selectedSegment == 1 ? "只读不会更改选项。" : "每步都要单独确认。"
-        body("点「开始」后，指令和控件摘要会发给 DeepSeek。\n试试「\(sample)」\n\(action)")
+    @objc private func toggleHelp() {
+        guard !info.isHidden else { return }
+        expanded.toggle()
+        refresh()
     }
     @objc private func fillExample() {
-        guard !waiting, prompt.stringValue.isEmpty, let sample else { return }
+        guard !waiting, let sample else { return }
         prompt.stringValue = sample
-        updateInput()
+        refresh()
         focus()
     }
-    private func updateInput() {
+    private func updateInput(resizing: Bool = true) {
         example.isHidden = sample == nil
-        example.isEnabled = !waiting && prompt.stringValue.isEmpty && !example.isHidden
-        needsLayout = true
+        example.isEnabled = !waiting && !example.isHidden
         let busy = view?.canReplace == true
         let enabled = view?.canRun == true || busy
         prompt.isEnabled = enabled
         mode.isEnabled = enabled
-        let invalid = enabled && !prompt.stringValue.isEmpty &&
-            view?.submission(prompt.stringValue, readOnly: mode.selectedSegment == 1) == nil
-        hint.textColor = invalid ? rose : dim
-        hint.stringValue = invalid ? "请用一行短句，限 800 字" :
-            bounds.width < 430 ? "Esc 停止并收起" : "回车提交   ·   Esc 停止并收起"
-        hint.alignment = .right
-        prompt.placeholderString = busy ? "可输入新任务，替换本轮指令" :
-            mode.selectedSegment == 1 ? "询问当前窗口的控件状态" : "想在这个窗口做什么？"
+        let readOnly = mode.selectedSegment == 1
+        let command = view?.submission(prompt.stringValue, readOnly: readOnly)
+        let invalid = enabled && !prompt.stringValue.isEmpty && command == nil
+        let hintChanged = hint.isHidden == invalid
+        hint.isHidden = !invalid
+        let placeholder = busy ? "输入新指令以替换" : readOnly ? "询问窗口内容" : "在这个窗口做什么？"
+        prompt.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
+            .foregroundColor: DeskStyle.mist, .font: NSFont.systemFont(ofSize: 18)
+        ])
         send.title = busy ? "替换" : "开始"
         send.setAccessibilityLabel(send.title)
-        send.isEnabled = !waiting && view?.submission(prompt.stringValue, readOnly: mode.selectedSegment == 1) != nil
+        send.isEnabled = !waiting && command != nil
+        edit.isEnabled = !waiting
         yes.isEnabled = !waiting
         no.isEnabled = !waiting
         stop.isEnabled = !waiting
+        if resizing && hintChanged { reflow() }
         needsDisplay = true
     }
-    func controlTextDidChange(_ obj: Notification) { updateInput() }
+    func controlTextDidChange(_ obj: Notification) {
+        if example.isHidden != (sample == nil) { refresh() }
+        else { updateInput() }
+    }
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         if selector == #selector(NSResponder.cancelOperation(_:)) { dismiss(); return true }
         if selector == #selector(NSResponder.insertNewline(_:)) { submit(); return true }
         return false
     }
     @objc private func selectTaskMode() {
-        if view?.phase == .ready && view?.practice == true { showExampleHint() }
-        updateInput()
+        if view?.phase == .ready || view?.practice == true { refresh() }
+        else { updateInput() }
     }
     @objc private func submit() {
-        guard !waiting, let command = view?.submission(prompt.stringValue, readOnly: mode.selectedSegment == 1) else { return }
+        guard !waiting, !prompt.isHidden,
+              let command = view?.submission(prompt.stringValue, readOnly: mode.selectedSegment == 1) else { return }
         lastGoal = (mode.selectedSegment == 1 ? "只读 · " : "") + prompt.stringValue
         prompt.stringValue = ""
         waiting = true

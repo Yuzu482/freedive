@@ -18,8 +18,10 @@ final class PracticeApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window = scene
         scene.center()
         if let area = scene.screen?.visibleFrame {
+            // Leave room for the assistant and its approval row above the canvas.
+            let inset = min(304, max(0, area.height - scene.frame.height - 16))
             scene.setFrameTopLeftPoint(NSPoint(x: round(area.midX - scene.frame.width / 2),
-                                               y: round(area.maxY - min(84, area.height / 10))))
+                                               y: round(area.maxY - inset)))
         }
         scene.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)

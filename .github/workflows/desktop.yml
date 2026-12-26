@@ -85,6 +85,9 @@ jobs:
           test "$(native/.build/debug/Freedive --panel-version)" = freedive-panel-v1
           swiftc -j 1 native/Sources/Freedive/Shortcut.swift tests/next/ShortcutClaimCheck.swift -o "$RUNNER_TEMP/shortcut-check"
           "$RUNNER_TEMP/shortcut-check"
+      - name: Test macOS panel layout, glass and approvals offscreen
+        if: runner.os == 'macOS'
+        run: swift test --package-path native -j 1 --filter PanelTests
       - name: Install, check and remove the bundle in an empty NEXT profile
         if: >-
           runner.os == 'Windows' && (inputs.check_next ||
