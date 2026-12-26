@@ -12,6 +12,6 @@ const out=join(root,'.build','glass-check')
 const {compiler,args,panel}=windowsBuild(root,out)
 const images=join(out,'images')
 mkdirSync(images,{recursive:true})
-execFileSync(compiler,[...args.filter(x=>x!=='/target:winexe'),'/target:exe',
-  '/main:GlassTests',join(root,'tests/windows/GlassTests.cs')],{stdio:'inherit'})
+execFileSync(compiler,['/target:exe','/main:GlassTests',...args.filter(x=>x!=='/target:winexe'),
+  join(root,'tests/windows/GlassTests.cs')],{stdio:'inherit'})
 execFileSync(panel,[images],{timeout:60000,stdio:'inherit'})
