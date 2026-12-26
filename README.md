@@ -20,13 +20,18 @@
 
 Freedive 是一款基于 **DSH NEXT** 与 **DeepSeek Flash** 的中文桌面助手。按下快捷键，即可查询当前窗口的控件状态，或让它按指令代为操作。每次修改前，面板会先列出目标控件与具体动作供你确认；执行完成后，Freedive 会重新读取窗口状态以核对结果。
 
-**第一步多久生效？** 在 macOS 固定布局、自动应答审批的 21 组复选框配对任务中，原版 NEXT 与 Freedive 双引擎的首步中位数分别为 **4.36 秒和 1.51 秒**，整轮返回中位数分别为 **11.31 秒和 4.31 秒**。按这 21 组累计，整轮耗时减少了 **61%**。[查看数据和 3 次窗口重排失败案例](docs/live-ax-comparison.md)
-
 <p align="center">
-  <img src="docs/resident-ready.png" width="48%" alt="练习窗口的任务输入面板">
-  <img src="docs/resident-approval.png" width="48%" alt="示例编辑器的单次审批面板">
-  <br><sub>macOS 面板预览 · 左：选择「只读」或「逐步确认」模式；右：单步操作审批界面</sub>
+  <picture>
+    <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/freedive-glass-mobile.png">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/freedive-glass.png">
+    <source media="(max-width: 640px)" srcset="docs/freedive-glass-mobile.gif">
+    <img src="docs/freedive-glass.gif" width="100%" alt="macOS 和 Windows 液态玻璃面板从唤醒、分析控件到请求批准勾选「网格」">
+  </picture>
+  <br><strong>液态玻璃面板</strong> · 分析控件时，蓝色光束沿边缘移动。等待你确认时，光束停下。
+  <br><sub>动图使用原生面板的离屏画面，时长仅供演示。查看输入面板 · <a href="docs/resident-ready.png">macOS</a> · <a href="docs/resident-windows-ready.png">Windows</a></sub>
 </p>
+
+**第一步多久生效？** 在 macOS 固定布局、自动应答审批的 21 组复选框配对任务中，原版 NEXT 与 Freedive 双引擎的首步中位数分别为 **4.36 秒和 1.51 秒**，整轮返回中位数分别为 **11.31 秒和 4.31 秒**。按这 21 组累计，整轮耗时减少了 **61%**。[查看数据和 3 次窗口重排失败案例](docs/live-ax-comparison.md)
 
 **不授予桌面权限也能帮忙测试。** 克隆后用 Node.js 24.24.0 运行 `node experiments/try.mjs`，看看主采集线程暂停时会漏掉多少帧。这个独立实验使用合成画面，无需安装依赖、登录 NEXT 或调用模型。[运行方法](experiments/README.md#zh) · [分享测试结果](https://github.com/Yuzu482/freedive/issues/8) · [反馈回放问题](https://github.com/Yuzu482/freedive/issues/new?template=offline.md)
 
@@ -65,9 +70,15 @@ npm run freedive -- --practice
 
 ### 练习：批准第一步，拒绝第二步
 
-1. 在「显示选项」窗口唤起助手，选择「只读」（Windows 端请保持「逐步确认」未勾选），输入 `哪些复选框已勾选？` 并点击「开始」。
-2. 确认两项均未勾选后，切换为「逐步确认」，输入 `勾选 网格 和 标尺`，随后**批准**勾选「网格」，**拒绝**勾选「标尺」。
-3. 对照窗口核对结果：此时应只有「网格」处于勾选状态。练习结束后关闭练习窗口，运行 `npm run freedive` 即可进入普通模式。
+1. 在「显示选项」窗口唤起助手，选择「只读」（Windows 默认选中），输入 `哪些复选框已勾选？`，点「开始」。
+2. 确认「网格」和「标尺」均未勾选后，切换到「逐步确认」，输入 `勾选 网格 和 标尺`，点「开始」。先**允许**勾选「网格」，再**拒绝**勾选「标尺」。
+3. 回到练习窗口，检查是否只有「网格」被勾选。关闭练习窗口后，运行 `npm run freedive` 进入普通模式。
+
+<p align="center">
+  <a href="docs/resident-approval.png"><img src="docs/resident-approval.png" width="48%" alt="macOS 单次审批面板，确认勾选「网格」"></a>
+  <a href="docs/resident-windows-approval.png"><img src="docs/resident-windows-approval.png" width="48%" alt="Windows 单次审批面板，确认勾选「网格」"></a>
+  <br><sub>左为 macOS，右为 Windows。点「允许这一次」只会批准勾选「网格」，「标尺」会单独询问。</sub>
+</p>
 
 随时可按 <kbd>Esc</kbd> 或再次按下唤起快捷键以中止后续步骤。**已派发的操作不会自动撤销**；若执行结果不明确，请先检查目标应用状态，再决定是否重试。
 

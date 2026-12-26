@@ -20,13 +20,18 @@
 
 Freedive is a Chinese-language desktop assistant built on **DSH NEXT** and **DeepSeek Flash**. Press a shortcut to query controls in the current window or ask Freedive to act on your behalf. Before making any change, the panel lists the target control and action for your approval. Afterward, Freedive re-reads the window to verify the result.
 
-**When does the first action take effect?** In 21 matched macOS checkbox tasks with fixed layouts and automatic approval replies, the median fell from **4.36 s** with stock NEXT to **1.51 s** with Freedive’s dual engine. Median time to a final response fell from **11.31 s to 4.31 s**. The total across the 21 matched runs fell by **61%**. [See the data and the three layout-change failures](docs/live-ax-comparison.md).
-
 <p align="center">
-  <img src="docs/resident-ready.png" width="48%" alt="Practice task panel">
-  <img src="docs/resident-approval.png" width="48%" alt="One-time approval in a sample editor">
-  <br><sub>macOS preview · Left: choose Read-only or Step-by-step confirmation; Right: review a single action</sub>
+  <picture>
+    <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/freedive-glass-mobile.png">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/freedive-glass.png">
+    <source media="(max-width: 640px)" srcset="docs/freedive-glass-mobile.gif">
+    <img src="docs/freedive-glass.gif" width="100%" alt="Freedive’s macOS and Windows glass panels open, inspect the controls and ask permission to check Grid">
+  </picture>
+  <br><strong>Liquid glass UI</strong> · The blue light travels along the rim as Freedive reads controls and pauses for your approval.
+  <br><sub>The demo uses offscreen renders of the native panels with illustrative timing. View the input panel · <a href="docs/resident-ready.png">macOS</a> · <a href="docs/resident-windows-ready.png">Windows</a></sub>
 </p>
+
+**When does the first action take effect?** In 21 matched macOS checkbox tasks with fixed layouts and automatic approval replies, the median fell from **4.36 s** with stock NEXT to **1.51 s** with Freedive’s dual engine. Median time to a final response fell from **11.31 s to 4.31 s**. The total across the 21 matched runs fell by **61%**. [See the data and the three layout-change failures](docs/live-ax-comparison.md).
 
 **Help test without giving desktop access.** After cloning, run `node experiments/try.mjs` with Node.js 24.24.0. This standalone experiment uses generated frames. It needs no npm install, NEXT login or model calls. [Try the replay](experiments/README.md) · [Share your result](https://github.com/Yuzu482/freedive/issues/8) · [Report a replay bug](https://github.com/Yuzu482/freedive/issues/new?template=offline.md)
 
@@ -65,9 +70,15 @@ npm run freedive -- --practice
 
 ### Practice: Approve the first step, decline the second
 
-1. Press the shortcut in **显示选项** (Display Options). Select **只读** (Read only)—on Windows, leave **逐步确认** unchecked—enter `哪些复选框已勾选？` (*Which checkboxes are checked?*), and click **开始** (Start).
-2. Once both boxes are confirmed unchecked, switch to **逐步确认** (Confirm each step) and enter `勾选 网格 和 标尺` (*Check Grid and Ruler*). **Approve** checking **网格** (Grid), then **decline** checking **标尺** (Ruler).
-3. Check the window to verify the result: only **网格** (Grid) should be checked. When finished, close the practice window and run `npm run freedive` for normal mode.
+1. Press the shortcut in **显示选项** (Display Options). Select **只读** (Read only), the default on Windows. Enter `哪些复选框已勾选？` (*Which checkboxes are checked?*) and click **开始** (Start).
+2. Once Grid and Ruler are both unchecked, select **逐步确认** (Confirm each step). Enter `勾选 网格 和 标尺` (*Check Grid and Ruler*) and click **开始**. **Approve** checking **网格** (Grid), then **decline** checking **标尺** (Ruler).
+3. Verify that only **网格** (Grid) is checked in the practice window. Close it and run `npm run freedive` to enter normal mode.
+
+<p align="center">
+  <a href="docs/resident-approval.png"><img src="docs/resident-approval.png" width="48%" alt="macOS approval panel asking to check Grid once"></a>
+  <a href="docs/resident-windows-approval.png"><img src="docs/resident-windows-approval.png" width="48%" alt="Windows approval panel asking to check Grid once"></a>
+  <br><sub>macOS on the left, Windows on the right. “允许这一次” (Allow once) approves Grid alone. Ruler gets a separate prompt.</sub>
+</p>
 
 Press <kbd>Esc</kbd> or the shortcut again at any time to stop subsequent steps. **Actions already dispatched are not automatically undone.** If the outcome is unclear, check the target app before retrying.
 
