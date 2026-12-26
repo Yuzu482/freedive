@@ -1,5 +1,5 @@
-// Opt in on an isolated Windows desktop only. This test activates its own
-// windows, never registers a shortcut and never opens a real model session.
+// Opt in on an isolated Windows desktop only. The shipping helper briefly
+// registers its shortcut. No global input or model session is used.
 import {execFileSync} from 'node:child_process'
 import {mkdirSync} from 'node:fs'
 import {dirname,join,resolve} from 'node:path'
@@ -14,4 +14,5 @@ const images=join(out,'images')
 mkdirSync(images,{recursive:true})
 execFileSync(compiler,['/target:exe','/main:GlassTests',...args.filter(x=>x!=='/target:winexe'),
   join(root,'tests/windows/GlassTests.cs')],{stdio:'inherit'})
-execFileSync(panel,[images],{timeout:60000,stdio:'inherit'})
+const shipping=join(root,'native/.build/windows/Freedive.exe')
+execFileSync(panel,[images,shipping],{timeout:90000,stdio:'inherit'})

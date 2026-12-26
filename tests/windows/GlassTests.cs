@@ -135,6 +135,48 @@ static class GlassTests {
         }
         Focus(desk);
     }
+
+    delegate bool Visit(IntPtr h,IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Visit callback,IntPtr data);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h,int msg,IntPtr w,IntPtr l);
+    static void Expect(Process child,string op){
+        var line=child.StandardOutput.ReadLineAsync();
+        for(int i=0;i<150&&!line.IsCompleted;i++)Wait(50);
+        Check(line.IsCompleted&&line.Result!=null&&line.Result.Contains(@"""op"":"""+op+@""""),
+            "shipping executable: "+op);
+    }
+    static void Shipping(Window target,string file){
+        Focus(target);
+        using(var child=Process.Start(new ProcessStartInfo(file,"--assistant Control+Alt+Space"){
+            UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true
+        })){
+            try {
+                Expect(child,"ready");
+                IntPtr panel=IntPtr.Zero;
+                EnumWindows(delegate(IntPtr h,IntPtr data){
+                    if(Desktop.Owner(h)==child.Id&&Desktop.Title(h)=="Freedive")panel=h;
+                    return panel==IntPtr.Zero;
+                },IntPtr.Zero);
+                Check(panel!=IntPtr.Zero&&!Desktop.IsWindowVisible(panel),"production HWND starts hidden");
+                // Address only the child we started; never synthesize global keystrokes.
+                Action toggle=delegate {
+                    Check(!child.HasExited&&Desktop.Owner(panel)==child.Id&&
+                        PostMessage(panel,0x312,new IntPtr(1),new IntPtr(0x200003)),"targeted WM_HOTKEY");
+                };
+                toggle();
+                Expect(child,"wake");
+                child.StandardInput.WriteLine(@"{""kind"":""view"",""phase"":""ready"",""scope"":""sample"",""app"":""Test""}");
+                for(int i=0;i<100&&!Desktop.IsWindowVisible(panel);i++)Wait(50);
+                Check(Desktop.IsWindowVisible(panel),"production stdin opens the WPF panel");
+                toggle();
+                Expect(child,"hide");
+                Check(!Desktop.IsWindowVisible(panel),"production hotkey hides panel");
+                Check(Desktop.Owner(panel)==child.Id&&PostMessage(panel,0x10,IntPtr.Zero,IntPtr.Zero),"targeted WM_CLOSE");
+                Expect(child,"quit");
+                Check(child.WaitForExit(5000)&&child.ExitCode==0,"production helper exits cleanly");
+            }finally{child.StandardInput.Close();}
+        }
+    }
     static void Test(Window target,bool native){
         var serializer=new JavaScriptSerializer();
         var desk=new Desk(delegate(object m){events.Add(serializer.Serialize(m));},native);
@@ -240,6 +282,7 @@ static class GlassTests {
                 Environment.UserInteractive,Process.GetCurrentProcess().SessionId);
             if(supported)Test(target,true);
             Test(target,false);
+            Shipping(target,args[1]);
             target.Close();
             app.Shutdown();
             return 0;
