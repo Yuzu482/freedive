@@ -72,22 +72,68 @@ static class GlassTests {
     [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr window);
     [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr window,IntPtr dc);
     [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc,int x,int y);
-    static int Rim(Desk desk){
+    [StructLayout(LayoutKind.Sequential)] struct Location {public int X,Y;}
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Location pt);
+    static int Rim(Desk desk,bool presented){
         var h=new WindowInteropHelper(desk).Handle;
-        IntPtr dc=GetDC(h);
+        // Layered HWNDs have no useful client DC. Probe only the points
+        // still owned by this panel, after the desktop has composited it.
+        var device=presented?IntPtr.Zero:h;
+        IntPtr dc=GetDC(device);
         int blue=0;
         try {
             var scale=HwndSource.FromHwnd(h).CompositionTarget.TransformToDevice.M11;
+            var origin=presented?desk.PointToScreen(new Point()):new Point();
             for(int x=42;x<desk.ActualWidth-42;x+=8){
                 for(int y=3;y<=8;y++){
-                    var c=GetPixel(dc,(int)(x*scale),(int)(y*scale));
+                    var point=new Location {X=(int)(origin.X+x*scale),Y=(int)(origin.Y+y*scale)};
+                    if(presented && WindowFromPoint(point)!=h)continue;
+                    var c=GetPixel(dc,point.X,point.Y);
                     int b=(int)(c>>16)&255,r=(int)c&255;
                     if(b>150 && b-r>55){blue++;break;}
                 }
             }
-        } finally {ReleaseDC(h,dc);}
-        Console.WriteLine("HWND blue samples: "+blue);
+        } finally {ReleaseDC(device,dc);}
+        Console.WriteLine((presented?"Presented":"HWND")+" blue samples: "+blue);
         return blue;
+    }
+    static int OtherApplication(){
+        var app=new Application();
+        var target=new Window {Title="Freedive test canvas",WindowStyle=WindowStyle.None,
+            ResizeMode=ResizeMode.NoResize,Left=0,Top=0,Width=SystemParameters.PrimaryScreenWidth,
+            Height=300,Background=new LinearGradientBrush(Colors.White,Colors.MidnightBlue,0)};
+        target.Loaded+=delegate {target.Activate();};
+        var exit=new System.Threading.Thread(new System.Threading.ThreadStart(delegate {
+            Console.ReadLine();
+            target.Dispatcher.BeginInvoke(new Action(target.Close));
+        }));
+        exit.IsBackground=true;
+        exit.Start();
+        return app.Run(target);
+    }
+    static void CrossProcess(Desk desk,string kind){
+        Focus(desk);
+        int before=Rim(desk,true);
+        int count=events.Count;
+        var file=System.Reflection.Assembly.GetExecutingAssembly().Location;
+        using(var child=Process.Start(new ProcessStartInfo(file,"--test-target"){
+            UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true
+        })){
+            try {
+                for(int i=0;i<70 && !child.HasExited &&
+                    Desktop.Owner(Desktop.GetForegroundWindow())!=child.Id;i++)Wait(80);
+                Wait(300);
+                Check(!child.HasExited&&Desktop.Owner(Desktop.GetForegroundWindow())==child.Id&&
+                    !desk.IsActive&&!desk.Surface.Active,"focus transferred to a separate process");
+                Check(desk.IsVisible&&desk.Surface.Moving&&events.Count==count,
+                    "cross-process focus loss does not hide or send input");
+                int after=Rim(desk,true);
+                Check(before>=45&&after>=45,"presented blue edge retained across applications: "+kind);
+                Render(desk,kind+"-other-app");
+            }finally{child.StandardInput.Close();}
+            Check(child.WaitForExit(6000)&&child.ExitCode==0,"test canvas closed");
+        }
+        Focus(desk);
     }
     static void Test(Window target,bool native){
         var serializer=new JavaScriptSerializer();
@@ -118,7 +164,7 @@ static class GlassTests {
         Wait(270);
         Check(desk.Surface.Active&&desk.Surface.Moving,"motion starts in working phase");
         Render(desk,kind+"-active");
-        int activeBlue=Rim(desk);
+        int activeBlue=native?Rim(desk,false):0;
         double phase=desk.Surface.Beam.StrokeDashOffset;
         int sent=events.Count;
         Focus(target);
@@ -127,14 +173,14 @@ static class GlassTests {
         Check(desk.Surface.Beam.IsVisible&&desk.Surface.Moving&&desk.Surface.Beam.HasAnimatedProperties,
             "animation stays installed on blur");
         int blue=Render(desk,kind+"-inactive");
-        int inactiveBlue=Rim(desk);
-        if(activeBlue>35)Check(inactiveBlue>35,"inactive HWND retains blue edge");
-        else Console.WriteLine("HWND sampling unavailable, visual-tree pixel check only");
+        if(native)Check(activeBlue>35&&Rim(desk,false)>35,"inactive HWND retains blue edge");
         double inactive=desk.Surface.Beam.StrokeDashOffset;
         Wait(360);
         Check(Math.Abs(phase-inactive)>2&&Math.Abs(desk.Surface.Beam.StrokeDashOffset-inactive)>2,
             "beam advances through and after focus loss");
         Render(desk,kind+"-inactive-later");
+        CrossProcess(desk,kind);
+        Focus(target);
         desk.SetPreferences(true,false);
         Check(!desk.Surface.Moving&&!desk.Surface.Beam.HasAnimatedProperties&&
             !desk.Surface.Solid,"reduced motion removes clock, preserves glass");
@@ -182,6 +228,7 @@ static class GlassTests {
     [STAThread]
     public static int Main(string[] args){
         try {
+            if(args[0]=="--test-target")return OtherApplication();
             output=args[0];
             var app=new Application {ShutdownMode=ShutdownMode.OnExplicitShutdown};
             var target=new Window {Title="Test target",Width=720,Height=440,

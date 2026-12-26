@@ -16,7 +16,7 @@ using Microsoft.Win32;
 sealed class Glass : Grid {
     const double Radius=25, Inset=4;
     readonly Border lens=new Border {CornerRadius=new CornerRadius(Radius),Margin=new Thickness(Inset)};
-    readonly Rectangle glow=Edge(4,Brushes.RoyalBlue);
+    readonly Rectangle glow=Edge(3,Blue);
     readonly Rectangle rim=Edge(2,Blue);
     readonly Rectangle glint=Edge(1,Brushes.White);
     internal readonly Rectangle Beam=Edge(2,Ink("#ADDAFF"));
@@ -40,13 +40,10 @@ sealed class Glass : Grid {
         return new GradientStop(Ink(color).Color,offset);
     }
     void Reflection(Point center,double width,double height,string color){
-        var b=new RadialGradientBrush(Ink(color).Color,Colors.Transparent) {
+        var start=Ink(color).Color;
+        var b=new RadialGradientBrush(start,Color.FromArgb(0,start.R,start.G,start.B)) {
             RadiusX=width,RadiusY=height,Center=center,GradientOrigin=center
         };
-        // Fade to the same blue, not WPF's transparent white.
-        var end=b.GradientStops[0].Color;
-        end.A=0;
-        b.GradientStops[1].Color=end;
         ((Grid)lens.Child).Children.Add(new Border {CornerRadius=lens.CornerRadius,Background=b});
     }
     public Glass(){
@@ -62,7 +59,7 @@ sealed class Glass : Grid {
         Reflection(new Point(.94,1.04),.58,.42,"#894D6BFE");
         Reflection(new Point(.04,1),.37,.24,"#59217DFF");
         glow.Effect=Halo(9);
-        glow.Opacity=.85;
+        glow.Opacity=.68;
         var band=new LinearGradientBrush {StartPoint=new Point(0,0),EndPoint=new Point(1,.7)};
         string[] stops={"#217DFF","#F9FCFF","#ADDAFF","#4D6BFE","#217DFF","#ADDAFF","#4D6BFE","#F9FCFF","#217DFF"};
         for(int i=0;i<stops.Length;i++)band.GradientStops.Add(Stop(stops[i],i/8.0));
@@ -80,7 +77,7 @@ sealed class Glass : Grid {
         // Windows may replace inactive acrylic with a solid fill. Keep the
         // luminance change small and never fade or dim the entire window.
         var tint=Ink("#091124");
-        tint.Opacity=Solid?1:active?(Acrylic ? .72 : .88):.96;
+        tint.Opacity=Solid ? 1 : active ? (Acrylic ? .72 : .85) : .93;
         lens.Background=tint;
         lens.Child.Visibility=glow.Visibility=glint.Visibility=Solid?Visibility.Collapsed:Visibility.Visible;
         rim.Stroke=Solid?Ink("#ADDAFF"):Blue;

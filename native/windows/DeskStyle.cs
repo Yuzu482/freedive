@@ -10,7 +10,8 @@ static class DeskStyle {
 <StackPanel xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
  xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' Margin='22,14,18,16'
  TextElement.Foreground='#F9FCFF' TextElement.FontFamily='Microsoft YaHei UI, Segoe UI'
- TextElement.FontSize='13' TextElement.FontWeight='Medium' TextOptions.TextFormattingMode='Display'>
+ TextElement.FontSize='13' TextElement.FontWeight='Medium'
+ TextOptions.TextFormattingMode='Ideal' TextOptions.TextRenderingMode='Grayscale'>
  <StackPanel.Resources>
   <LinearGradientBrush x:Key='Primary' StartPoint='0,0' EndPoint='0,1'>
    <GradientStop Color='#4D6BFE' Offset='0'/><GradientStop Color='#1F42CC' Offset='1'/>
