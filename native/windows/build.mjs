@@ -1,5 +1,5 @@
 import {execFileSync} from 'node:child_process'
-import {mkdirSync} from 'node:fs'
+import {existsSync,mkdirSync} from 'node:fs'
 import {dirname,join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 
@@ -11,8 +11,12 @@ export function windowsBuild(source,output){
   const panel=join(out,'Freedive.exe')
   const args=['/nologo','/platform:x64','/target:winexe','/codepage:65001',
     '/out:'+panel,'/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll',
-    '/reference:System.Web.Extensions.dll',...['UIAutomationClient','UIAutomationTypes','WindowsBase'].map(x=>
-      '/reference:'+join(framework,'WPF',x+'.dll')),join(source,'native/windows/Freedive.cs')]
+    '/reference:System.Web.Extensions.dll',
+    ...['UIAutomationClient','UIAutomationTypes','WindowsBase','PresentationCore','PresentationFramework','System.Xaml'].map(x=>{
+      const dll=x+'.dll', wpf=join(framework,'WPF',dll)
+      return '/reference:'+(existsSync(wpf)?wpf:join(framework,dll))
+    }),
+    ...['Freedive','Desk','Glass','DeskStyle'].map(x=>join(source,'native/windows',x+'.cs'))]
   return {compiler:join(framework,'csc.exe'),args,panel}
 }
 

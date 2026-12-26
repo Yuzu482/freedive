@@ -10,6 +10,10 @@ on:
         description: Verify a source install with the pinned Windows NEXT Host
         type: boolean
         default: false
+      check_glass:
+        description: Run only the isolated Windows focus and glass checks
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,7 +23,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  glass:
+    if: github.event_name == 'workflow_dispatch' && inputs.check_glass
+    runs-on: windows-2025
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Compile the shipping panel and check its protocol
+        run: node native/windows/build.mjs
+      - name: Check foreground, inactive and fallback rendering
+        run: node tests/windows/glass.mjs --isolated-desktop
+      - name: Save synthetic WPF renders only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-glass
+          path: .build/glass-check/images/*.png
+          retention-days: 5
+          if-no-files-found: warn
   desktop:
+    if: ${{ !inputs.check_glass }}
     name: ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
