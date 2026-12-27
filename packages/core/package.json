@@ -1,0 +1,74 @@
+{
+  "name": "@freedive/core",
+  "version": "0.1.0-preview.2",
+  "description": "Host-independent interaction kernel for agents with approval, readback and audit hooks",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Yuzu482/freedive.git",
+    "directory": "packages/core"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "imports": {
+    "#desktop-language": {
+      "types": "./dist/command-language.d.ts",
+      "default": "./dist/command-language.js"
+    },
+    "#desktop-native": {
+      "types": "./native/bridge.d.mts",
+      "default": "./native/bridge.mjs"
+    }
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.js"
+    },
+    "./models": {
+      "types": "./dist/models/index.d.ts",
+      "import": "./dist/models/index.js",
+      "require": "./dist/models/index.js"
+    },
+    "./desktop": {
+      "types": "./dist/desktop/index.d.ts",
+      "import": "./dist/desktop/index.js",
+      "require": "./dist/desktop/index.js"
+    }
+  },
+  "files": [
+    "bin/*.mjs",
+    "dist/*.js",
+    "dist/*.d.ts",
+    "dist/models/*.js",
+    "dist/models/*.d.ts",
+    "dist/desktop/*.js",
+    "dist/desktop/*.d.ts",
+    "gui/build.mjs",
+    "gui/host.mjs",
+    "gui/coordinator.mjs",
+    "gui/freedive.png",
+    "gui/macos/*.swift",
+    "gui/windows/*.cs",
+    "native/bridge.mjs",
+    "native/bridge.d.mts",
+    "native/build.mjs",
+    "native/macos/Driver.swift",
+    "native/windows/Driver.cs"
+  ],
+  "bin": {
+    "freedive-desktop": "./bin/freedive-desktop.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node clean.mjs && tsc -p tsconfig.json && tsc -p tsconfig.models.json && tsc -p tsconfig.desktop.json",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3"
+  }
+}

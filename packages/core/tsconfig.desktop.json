@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "./desktop",
+    "outDir": "./dist/desktop"
+  },
+  "files": ["./desktop/index.ts"]
+}

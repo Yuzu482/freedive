@@ -1,82 +1,29 @@
 {
-  "name": "dsh-freedive",
+  "name": "freedive-standalone",
   "version": "0.1.0-preview.2",
+  "private": true,
   "license": "MIT",
-  "description": "freedive — real-time guidance and collaborative desktop interaction for DSH NEXT",
-  "directories": {
-    "test": "tests"
+  "description": "Freedive desktop application and standalone agent SDK",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "build:windows": "npm run build && node native/windows/build.mjs",
-    "build:freedive": "npm run build && sh native/build-switch.sh && swift build --package-path native --product Freedive -j 1",
-    "freedive": "node lib/standalone/main.js",
-    "dev": "tsc -p tsconfig.json --watch",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test tests/*.test.mjs",
-    "verify:lean": "node formal/check.mjs"
-  },
-  "type": "module",
-  "main": "./plugin/index.mjs",
-  "engines": {
-    "node": "^24.22.3 || >=26.13.1",
-    "dsh": "0.3.0-rc.3"
-  },
-  "peerDependencies": {
-    "@deepseek-ai/cordis": "4.2.1",
-    "@deepseek-ai/schemastery": "3.20.1"
+    "build": "npm run build:gui",
+    "build:sdk": "npm --prefix packages/core run build",
+    "build:driver": "node packages/core/native/build.mjs",
+    "build:gui": "npm run build:sdk && node packages/core/gui/build.mjs",
+    "pack:sdk": "cd packages/core && npm pack",
+    "desktop": "node packages/core/bin/freedive-desktop.mjs",
+    "test": "npm run test:core && npm run test:gui && npm run test:sdk",
+    "test:core": "node --test --test-concurrency=1 \"tests/core-*.test.mjs\"",
+    "test:gui": "npm run build:sdk && node --test tests/gui/*.test.mjs",
+    "test:sdk": "node tests/sdk-offline.mjs",
+    "test:sdk:ax": "npm run build:sdk && node tests/background/sdk-desktop.mjs --isolated",
+    "test:host:ax": "npm run build:sdk && node tests/background/sdk-desktop.mjs --isolated --host",
+    "test:gui:ax": "npm run build:sdk && node tests/background/sdk-desktop.mjs --isolated --gui"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.2.1",
-    "@deepseek-ai/dsh": "0.3.0-rc.3",
-    "@deepseek-ai/dsh-client-connection": "0.3.0-rc.3",
-    "@deepseek-ai/dsh-client-ui-settings": "0.3.0-rc.3",
-    "@deepseek-ai/dsh-computer-use": "0.3.0-rc.3",
-    "@deepseek-ai/dsh-experimental-speech-to-text": "0.3.0-rc.3",
-    "@deepseek-ai/dsh-http-proxy": "0.3.0-rc.3",
-    "@deepseek-ai/dsh-tools": "0.3.0-rc.3",
-    "@deepseek-ai/dsh-user-approval": "0.3.0-rc.3",
-    "@deepseek-ai/schemastery": "3.20.1",
-    "@types/node": "24.19.5",
-    "@types/react": "19.3.2",
-    "react": "19.3.1",
-    "typescript": "6.0.3",
-    "undici": "8.12.4"
-  },
-  "exports": {
-    ".": "./plugin/index.mjs",
-    "./package.json": "./package.json",
-    "./cordis.patch.yml": "./cordis.patch.yml",
-    "./locale/*.json": "./locale/*.json"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/Yuzu482/freedive.git"
-  },
-  "files": [
-    "cordis.patch.yml",
-    "locale",
-    "plugin",
-    "src",
-    "native/Sources",
-    "native/windows/*.cs",
-    "native/windows/build.mjs",
-    "artwork/freedive.png",
-    "docs/NEXT.md",
-    "docs/STATUS.md",
-    "docs/resident.md",
-    "docs/windows.md",
-    "docs/resident-*.png",
-    "screenshots.json",
-    "README.en.md"
-  ],
-  "dsh": {
-    "bundle": {
-      "patch": "./cordis.patch.yml",
-      "platforms": [
-        "darwin",
-        "win32"
-      ]
-    }
+    "typescript": "6.0.3"
   }
 }

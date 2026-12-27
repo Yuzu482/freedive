@@ -1,65 +1,20 @@
-name: Desktop CI
+name: Standalone desktop checks
 
 on:
   pull_request:
-  push:
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      check_next:
-        description: Verify a source install with the pinned Windows NEXT Host
-        type: boolean
-        default: false
-      check_glass:
-        description: Run only the isolated Windows focus and glass checks
-        type: boolean
-        default: false
+    branches: [standalone]
 
 permissions:
   contents: read
 
-concurrency:
-  group: desktop-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  glass:
-    if: github.event_name == 'workflow_dispatch' && inputs.check_glass
-    runs-on: windows-2025
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - name: Compile the shipping panel and check its protocol
-        run: node native/windows/build.mjs
-      - name: Check foreground, inactive and fallback rendering
-        run: node tests/windows/glass.mjs --isolated-desktop
-      - name: Save synthetic WPF renders only
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: windows-glass
-          path: .build/glass-check/images/*.png
-          retention-days: 5
-          if-no-files-found: warn
   desktop:
-    if: ${{ !inputs.check_glass }}
-    name: ${{ matrix.platform }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: macOS ARM64
-            runner: macos-15
-            target: darwin-arm64
-            build: build:freedive
-          - platform: Windows x64
-            runner: windows-2025
-            target: win32-x64
-            build: build:windows
+        runner: [macos-15, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -67,46 +22,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
-      - name: Check target architecture
-        run: node -e "require('node:assert/strict').equal(process.platform + '-' + process.arch, '${{ matrix.target }}')"
-      - name: Install locked dependencies
-        run: npm ci --include=dev --no-audit --no-fund
-      - name: Type check
-        run: npm run typecheck
-      - name: Run offline tests
-        run: node --test --test-concurrency=1 "tests/*.test.mjs"
-      - name: Build desktop host and native helpers
-        run: npm run ${{ matrix.build }}
-      - name: Check macOS panel protocol
-        if: runner.os == 'macOS'
-        run: |
-          test -x native/.build/debug/FreediveSwitch
-          test -x native/.build/debug/FreediveFocus
-          test "$(native/.build/debug/Freedive --panel-version)" = freedive-panel-v1
-          swiftc -j 1 native/Sources/Freedive/Shortcut.swift tests/next/ShortcutClaimCheck.swift -o "$RUNNER_TEMP/shortcut-check"
-          "$RUNNER_TEMP/shortcut-check"
-      - name: Test macOS panel layout, glass and approvals offscreen
-        if: runner.os == 'macOS'
-        run: swift test --package-path native -j 1 --filter PanelTests
-      - name: Install, check and remove the bundle in an empty NEXT profile
-        if: >-
-          runner.os == 'Windows' && (inputs.check_next ||
-          (github.event_name == 'pull_request' &&
-          github.event.pull_request.head.repo.full_name == github.repository &&
-          startsWith(github.event.pull_request.title, '[test-next]')))
-        shell: pwsh
-        run: |
-          $dir = Join-Path $env:RUNNER_TEMP 'next-test'
-          New-Item -Type Directory -Path $dir | Out-Null
-          $zip = Join-Path $dir 'next.zip'
-          $url = 'https://github.com/anywhere-labs/deepseek-harness-desktop/releases/download/v2.0.29-next/DSH-NEXT-2.0.29-next-x64-Portable.zip'
-          curl.exe --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --output $zip $url
-          if ($LASTEXITCODE -ne 0) { throw 'NEXT download failed' }
-          if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne 'c9ec4ffc90adaf7888a6b2615179ff906e0406ed6729b8ece82964211ca88ff2') {
-            throw 'Unexpected NEXT archive'
-          }
-          [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $dir)
-          npm pack --ignore-scripts --silent --pack-destination $dir
-          if ($LASTEXITCODE -ne 0) { throw 'Source package failed' }
-          $package = Get-ChildItem -Path $dir -Filter 'dsh-freedive-*.tgz'
-          node tests/next/check.mjs (Join-Path $dir 'resources') $package.FullName --register-shortcut
+      - run: npm ci --include=dev --ignore-scripts --no-audit --no-fund
+      - name: Run offline kernel, GUI and isolated SDK tests
+        run: npm test
+      - name: Compile native application and decline a simulated action
+        run: npm run build:gui

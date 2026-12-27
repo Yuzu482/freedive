@@ -1,133 +1,46 @@
-<p align="center">
-  <img src="artwork/freedive.png" alt="Freedive" width="520">
-</p>
-<p align="center"><strong>Ask about the current window. Review each action before Freedive runs it.</strong></p>
-<p align="center">
-  <a href="README.md">简体中文</a> · <strong>English</strong> · <a href="docs/NEXT.md#en">Install in NEXT</a> · <a href="#start">Clone & build</a> · <a href="docs/STATUS.md#en">Project status</a> · <a href="https://github.com/Yuzu482/freedive/issues/new/choose">Open an issue</a> · <a href="#join">Help test</a>
-</p>
-<p align="center">
-  <img src="https://img.shields.io/badge/status-dev%20only-d97706?style=flat-square" alt="Development only">
-  <img src="https://img.shields.io/badge/version-0.1.0--preview.2-2563eb?style=flat-square" alt="Version">
-  <img src="https://img.shields.io/badge/platform-macOS%20(Apple%20Silicon)%20%7C%20Windows%20(exp)-475569?style=flat-square" alt="Platforms">
-  <img src="https://img.shields.io/badge/node-24.24.0-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js">
-  <a href="https://github.com/Yuzu482/freedive/actions/workflows/desktop.yml"><img src="https://github.com/Yuzu482/freedive/actions/workflows/desktop.yml/badge.svg?branch=main" alt="Desktop CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-64748b?style=flat-square" alt="MIT License"></a>
-  <a href="https://github.com/Yuzu482/freedive/issues"><img src="https://img.shields.io/badge/help%20wanted-feedback%20%26%20testers-0d9488?style=flat-square" alt="Help wanted"></a>
-</p>
+<p align="center"><img src="artwork/freedive.png" width="460" alt="Freedive"></p>
+<h1 align="center">Freedive · Standalone</h1>
+<p align="center"><a href="README.md">简体中文</a> · <strong>English</strong> · <a href="docs/desktop-gui.md#en">Desktop guide</a> · <a href="packages/core/README.md">SDK</a> · <a href="https://github.com/Yuzu482/freedive/tree/main">NEXT plugin</a></p>
 
-> [!IMPORTANT]
-> **Source-only preview for development and testing.** Install from GitHub in NEXT or clone `main` and build locally. No releases or prebuilt installers are distributed.
+Choose a window, enter a Chinese or English instruction and review each proposed action. Freedive reads the controls again after each write to verify the result.
 
-Freedive is a Chinese-language desktop assistant built on **DSH NEXT** and **DeepSeek Flash**. Press a shortcut to query controls in the current window or ask Freedive to act on your behalf. Before making any change, the panel lists the target control and action for your approval. Afterward, Freedive re-reads the window to verify the result.
+**Source-only preview.** The desktop app and agent SDK work without DSH NEXT or a model account. The NEXT plugin stays on [`main`](https://github.com/Yuzu482/freedive/tree/main).
 
-<p align="center">
-  <picture>
-    <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/freedive-glass-mobile.png">
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/freedive-glass.png">
-    <source media="(max-width: 640px)" srcset="docs/freedive-glass-mobile.gif">
-    <img src="docs/freedive-glass.gif" width="100%" alt="Freedive’s macOS and Windows glass panels open, inspect the controls and ask permission to check Grid">
-  </picture>
-  <br><strong>Liquid glass UI</strong> · The blue light travels along the rim as Freedive reads controls and pauses for your approval.
-  <br><sub>The demo uses offscreen renders of the native panels with illustrative timing. View the input panel · <a href="docs/resident-ready.png">macOS</a> · <a href="docs/resident-windows-ready.png">Windows</a></sub>
-</p>
+<p align="center"><img src="docs/standalone-approval.png" width="570" alt="The macOS practice panel asks for one-time permission to check Grid"><br><sub>Offscreen render of the native macOS panel with a simulated document.</sub></p>
 
-**When does the first action take effect?** In 21 matched macOS checkbox tasks with fixed layouts and automatic approval replies, the median fell from **4.36 s** with stock NEXT to **1.51 s** with Freedive’s dual engine. Median time to a final response fell from **11.31 s to 4.31 s**. The total across the 21 matched runs fell by **61%**. [See the data and the three layout-change failures](docs/live-ax-comparison.md).
+## Build and launch
 
-**Help test without giving desktop access.** After cloning, run `node experiments/try.mjs` with Node.js 24.24.0. This standalone experiment uses generated frames. It needs no npm install, NEXT login or model calls. [Try the replay](experiments/README.md) · [Share your result](https://github.com/Yuzu482/freedive/issues/8) · [Report a replay bug](https://github.com/Yuzu482/freedive/issues/new?template=offline.md)
-
-## Try it in NEXT
-
-In **DSH NEXT 2.0.29-next**, choose **Plugins → Add plugin → Install third-party plugin** and paste `https://github.com/Yuzu482/freedive`. Check that Freedive is enabled and wait for the local build. Press **Control + Option + Space** on a Mac or **Ctrl + Alt + Space** on Windows. No separate terminal is needed.
-
-Installation requires Git and access to GitHub. Apple Silicon requires Xcode Command Line Tools. Experimental Windows x64 support requires .NET Framework 4.8. Sending a task shares relevant control summaries with DeepSeek Flash. Read the [permissions, data and startup guide](docs/NEXT.md#en) first.
-
-<a id="start"></a>
-
-## Build from source
-
-You’ll need **Git**, **Node.js 24.24.0** (with npm), and **DSH NEXT 2.0.29-next**. Sign in to NEXT before running live tasks. Freedive runs independently and does not modify your NEXT installation.
+Use Git and Node.js 24.24.0. The only npm development dependency is the pinned TypeScript compiler.
 
 ```sh
-git clone --branch main https://github.com/Yuzu482/freedive.git freedive
-cd freedive
-npm ci --include=dev
+git clone --single-branch --branch standalone https://github.com/Yuzu482/freedive.git freedive-standalone
+cd freedive-standalone
+npm ci --ignore-scripts
+npm run build:gui
 ```
 
-| Platform | Requirements | Build command | Shortcut |
+| Target | Additional requirements | Double-click | Shortcut |
 | --- | --- | --- | --- |
-| macOS · Apple Silicon | Xcode, Swift, Accessibility permission | `npm run build:freedive` | Control + Option + Space |
-| Windows · x64 (experimental) | .NET Framework 4.8 (unverified on hardware) | `npm run build:windows` | Ctrl + Alt + Space |
+| Apple Silicon | macOS 13.5+, Swift 6 and the macOS SDK | `.build/freedive-gui/Freedive.app` | Option + Space |
+| Windows x64, experimental | .NET Framework 4.8, WPF and UI Automation | `.build/freedive-gui/Freedive/Freedive.exe` | Ctrl + Alt + Shift + F |
 
-After building, run the self-check and open the practice window. If Windows PowerShell restricts script execution, use `npm.cmd` instead of `npm`.
+The default build records the absolute path of the local Node executable. To include a standalone Node runtime and its license, use `npm run build:gui -- ./desktop-app --bundle-node`. Choose a fresh output folder each time. Mac builds are locally signed without Apple notarization. Native Windows compilation and interaction still need validation.
 
-```sh
-npm run freedive -- --check
-npm run freedive -- --practice
-```
+## Try offline practice
 
-> [!IMPORTANT]
-> Even read-only requests send your question, app name, window title, and relevant control summaries to the live model, which may consume account quota. Avoid sensitive windows such as passwords, payments, and private conversations.
+The panel is in Chinese. Choose 离线练习 (practice), fill the example and press 开始 (start). Allow the first step, decline the second and submit the same task again.
 
-### Practice: Approve the first step, decline the second
+> Check 网格 and 标尺, then type "Sea breeze" into 标题, then click 预览
 
-1. Press the shortcut in **显示选项** (Display Options). Select **只读** (Read only), the default on Windows. Enter `哪些复选框已勾选？` (*Which checkboxes are checked?*) and click **开始** (Start).
-2. Once Grid and Ruler are both unchecked, select **逐步确认** (Confirm each step). Enter `勾选 网格 和 标尺` (*Check Grid and Ruler*) and click **开始**. **Approve** checking **网格** (Grid), then **decline** checking **标尺** (Ruler).
-3. Verify that only **网格** (Grid) is checked in the practice window. Close it and run `npm run freedive` to enter normal mode.
+Practice uses an in-memory document. For real work, choose an app, permit listing its window titles and authorize a single window. Tasks support checkboxes, empty text fields and buttons with a separate result indicator. All targets must be present initially. Tasks can contain up to nine steps. Esc hides the panel and revokes access. Check uncertain effects before trying again.
 
-<p align="center">
-  <a href="docs/resident-approval.png"><img src="docs/resident-approval.png" width="48%" alt="macOS approval panel asking to check Grid once"></a>
-  <a href="docs/resident-windows-approval.png"><img src="docs/resident-windows-approval.png" width="48%" alt="Windows approval panel asking to check Grid once"></a>
-  <br><sub>macOS on the left, Windows on the right. “允许这一次” (Allow once) approves Grid alone. Ruler gets a separate prompt.</sub>
-</p>
+The local selector is the default. The optional executor and reviewer support Ollama, DeepSeek, OpenAI, Anthropic and compatible endpoints. Real tasks can send action summaries, eligible labels and verified history to configured services. Calls may incur costs. Keys stay in process memory.
 
-Press <kbd>Esc</kbd> or the shortcut again at any time to stop subsequent steps. **Actions already dispatched are not automatically undone.** If the outcome is unclear, check the target app before retrying.
+## Development and feedback
 
-<a id="examples"></a>
+- Run `npm test` for offline kernel, GUI protocol and isolated SDK tests.
+- Run `npm run build:sdk` followed by `npm run desktop -- --practice` for terminal practice.
+- Run `npm run pack:sdk` to package the SDK for [external agents](examples/sdk-agent/README.md#en).
+- [Desktop guide](docs/desktop-gui.md#en) · [Commands and approvals](docs/desktop-host.md#en) · [Native driver](docs/desktop-driver.md#en) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)
 
-## Examples
-
-Replace the example labels with the exact control names shown in your app. Both macOS and Windows support basic queries, checkboxes, standard buttons, and blank plain text fields; macOS additionally supports selected menus, dialogs, scrolling, Find shortcuts, and cross-app value transfers.
-
-| Goal | Example command |
-| --- | --- |
-| Fill an empty Title field | `在 标题 中输入“春日计划”` |
-| Run actions in a specified order | `流程：点击 大纲；勾选 已阅` |
-| Let the model observe and choose each step | `自主：展开大纲，并把这份内容标为已阅。` |
-| Scroll down two increments in Pages | `在 Pages 向下滚动 2 格` |
-| Copy the current window title to another app | `流程：@org.example.Editor「草稿」传递窗口标题到 标题` |
-
-For cross-app tasks, replace the example marker with the actual window identifier shown in the destination’s Freedive panel. Content transfer, window switching, and writing are each confirmed separately. Background tests use real app processes, though foreground switching is currently simulated by a test adapter and has not yet been verified live.
-
-<details>
-<summary>What should I verify manually?</summary>
-
-Custom canvases, games, and unlabeled controls may not be recognized. A visible UI change only confirms that the window state changed—for critical actions like saving, sending, or paying, always verify the final status in the target service.
-
-The CLI stores local sessions and audits in `.build/freedive/`. The plugin uses `freedive/sessions/` under the NEXT home. Keep these files private; when opening an issue, share only a redacted command, platform info, and error message.
-
-</details>
-
-<a id="join"></a>
-
-## Help test or contribute
-
-If you find a problem, [open an issue](https://github.com/Yuzu482/freedive/issues/new/choose) with what you tried, what you expected and what happened. A short, redacted example is enough. Please omit credentials, personal paths and raw session logs. If AI helped with your report, mention the tool and its use.
-
-| What you have | One useful test |
-| --- | --- |
-| Git and Node.js | [Compare missed frames with and without a reserve clock](https://github.com/Yuzu482/freedive/issues/8) |
-| Windows x64 | [Check approval and refusal in the practice window](https://github.com/Yuzu482/freedive/issues/1) |
-| Apple Silicon Mac | [Check whether a window switch invalidates the previous target](https://github.com/Yuzu482/freedive/issues/2) |
-| A first code contribution | [Add synthetic Windows UIA mapping tests](https://github.com/Yuzu482/freedive/issues/4) |
-
-**[Progress, known issues and ways to contribute](docs/STATUS.md#en)** · [Contributing](CONTRIBUTING.md)
-
-<a id="docs"></a>
-
-## Documentation (Chinese)
-
-[macOS guide](docs/resident.md) · [Windows setup](docs/windows.md) · [Test coverage](docs/STATUS.md#en) · [Offline verification](formal/README.md) · [ASCII logo](artwork/freedive.txt)
-
-## License
-
-Freedive is licensed under the [MIT License](LICENSE).
+[Report your results](https://github.com/Yuzu482/freedive/issues/new), especially on Windows and unfamiliar controls. Include the branch, commit, platform and redacted steps. AI-assisted contributions are welcome and require disclosure of the tool and its role.

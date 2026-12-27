@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ES2022",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": [],
+    "rootDir": "../../src/core",
+    "outDir": "./dist",
+    "strict": true,
+    "verbatimModuleSyntax": true,
+    "declaration": true,
+    "noEmitOnError": true
+  },
+  "files": ["../../src/core/index.ts", "../../src/core/command-language.ts"]
+}
