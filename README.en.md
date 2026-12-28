@@ -13,6 +13,8 @@
   <a href="https://github.com/Yuzu482/freedive/actions/workflows/desktop.yml"><img src="https://github.com/Yuzu482/freedive/actions/workflows/desktop.yml/badge.svg?branch=main" alt="Desktop CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-64748b?style=flat-square" alt="MIT License"></a>
   <a href="https://github.com/Yuzu482/freedive/issues"><img src="https://img.shields.io/badge/help%20wanted-feedback%20%26%20testers-0d9488?style=flat-square" alt="Help wanted"></a>
+  <a href="https://up-for-grabs.net/#/filters?tags=accessibility"><img src="https://img.shields.io/badge/Up%20For%20Grabs-help%20wanted-2563eb?style=flat-square" alt="Up For Grabs · help wanted"></a>
+  <a href="https://www.codetriage.com/Yuzu482/freedive?view=issues"><img src="https://www.codetriage.com/yuzu482/freedive/badges/users.svg" alt="CodeTriage · code helpers"></a>
 </p>
 
 > [!IMPORTANT]
@@ -110,6 +112,8 @@ The CLI stores local sessions and audits in `.build/freedive/`. The plugin uses 
 <a id="join"></a>
 
 ## Help test or contribute
+
+Find `Freedive` by name on [Up For Grabs](https://up-for-grabs.net/#/filters?tags=accessibility) to pick a `help wanted` task, or browse open issues on [CodeTriage](https://www.codetriage.com/Yuzu482/freedive?view=issues).
 
 If you find a problem, [open an issue](https://github.com/Yuzu482/freedive/issues/new/choose) with what you tried, what you expected and what happened. A short, redacted example is enough. Please omit credentials, personal paths and raw session logs. If AI helped with your report, mention the tool and its use.
 

@@ -13,6 +13,8 @@
   <a href="https://github.com/Yuzu482/freedive/actions/workflows/desktop.yml"><img src="https://github.com/Yuzu482/freedive/actions/workflows/desktop.yml/badge.svg?branch=main" alt="桌面构建与测试"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-64748b?style=flat-square" alt="MIT 许可证"></a>
   <a href="https://github.com/Yuzu482/freedive/issues"><img src="https://img.shields.io/badge/help%20wanted-feedback%20%26%20testers-0d9488?style=flat-square" alt="招募反馈与测试"></a>
+  <a href="https://up-for-grabs.net/#/filters?tags=accessibility"><img src="https://img.shields.io/badge/Up%20For%20Grabs-help%20wanted-2563eb?style=flat-square" alt="Up For Grabs · help wanted"></a>
+  <a href="https://www.codetriage.com/Yuzu482/freedive?view=issues"><img src="https://www.codetriage.com/yuzu482/freedive/badges/users.svg" alt="CodeTriage · 协作者"></a>
 </p>
 
 > [!IMPORTANT]
@@ -110,6 +112,8 @@ npm run freedive -- --practice
 <a id="join"></a>
 
 ## 参与测试与开发
+
+在 [Up For Grabs](https://up-for-grabs.net/#/filters?tags=accessibility) 中按项目名查找 `Freedive`，挑选标有 `help wanted` 的任务。也可以在 [CodeTriage](https://www.codetriage.com/Yuzu482/freedive?view=issues) 浏览待处理的 Issue。
 
 如果你遇到问题，欢迎[提交 Issue](https://github.com/Yuzu482/freedive/issues/new/choose)。写下你做了什么、预期结果和实际现象就能帮到我们。请隐去凭据、个人路径和会话日志。若使用了 AI 辅助整理，请注明工具和用途。
 
