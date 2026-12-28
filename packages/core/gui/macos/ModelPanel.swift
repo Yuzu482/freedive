@@ -7,30 +7,43 @@ final class ModelPanel: NSView, NSTextFieldDelegate {
     private let mode = DeskMode(labels: ["执行", "复核"], trackingMode: .selectOne, target: nil, action: nil)
     private let runner = Slot("执行", local: "本地解析")
     private let reviewer = Slot("复核", local: "不启用")
+    private let planningLabel = NSTextField(labelWithString: "后续规划")
+    private let planning = NSPopUpButton()
     private let footer = NSTextField(wrappingLabelWithString: "")
     private let done = DeskButton("完成", .approve)
     private let clear = DeskButton("清除设置", .link)
-    private var beforeEditing: (Command?, Command?)?
+    private var beforeEditing: (Command?, Command?, Int)?
     var onDone: () -> Void = {}
     override var isFlipped: Bool { true }
     var summary: String {
-        [runner.name.map { "执行 " + $0 }, reviewer.name.map { "复核 " + $0 }].compactMap { $0 }.joined(separator: " + ")
+        [runner.name.map { "执行 " + $0 }, reviewer.name.map { "复核 " + $0 },
+         lookahead.map { $0 == "overlap" ? "并行规划" : "串行对照" }].compactMap { $0 }.joined(separator: " + ")
+    }
+    var lookahead: String? {
+        guard planning.isEnabled else { return nil }
+        switch planning.indexOfSelectedItem {
+        case 1: return "serial"
+        case 2: return "overlap"
+        default: return nil
+        }
     }
     var configs: (Command?, Command?) { (runner.configuration, reviewer.configuration) }
     func begin() {
-        beforeEditing = configs
+        let (model, review) = configs
+        beforeEditing = (model, review, planning.indexOfSelectedItem)
         switchSlot()
     }
     func discard() {
         guard let backup = beforeEditing else { return }
         runner.restore(backup.0)
         reviewer.restore(backup.1)
+        planning.selectItem(at: backup.2)
         beforeEditing = nil
     }
 
     init() {
         super.init(frame: .zero)
-        for item: NSView in [mode, runner, reviewer, footer, done, clear] { addSubview(item) }
+        for item: NSView in [mode, runner, reviewer, planningLabel, planning, footer, done, clear] { addSubview(item) }
         mode.selectedSegment = 0
         mode.target = self
         mode.action = #selector(switchSlot)
@@ -38,6 +51,17 @@ final class ModelPanel: NSView, NSTextFieldDelegate {
         mode.setWidth(57, forSegment: 0)
         mode.setWidth(57, forSegment: 1)
         mode.setAccessibilityLabel("模型用途")
+        planningLabel.font = .systemFont(ofSize: 13, weight: .medium)
+        planningLabel.textColor = DeskStyle.mist
+        planning.addItems(withTitles: ["关闭", "串行对照", "并行（实验）"])
+        planning.setAccessibilityLabel("后续规划")
+        planning.toolTip = "需先配置执行模型。串行会等候下一步建议，并行允许在等待建议时执行已获准的当前操作。"
+        planning.isEnabled = false
+        runner.onServiceChange = { [weak self] in
+            guard let self else { return }
+            self.planning.selectItem(at: 0)
+            self.planning.isEnabled = self.runner.name != nil
+        }
         footer.font = .systemFont(ofSize: 12)
         done.target = self
         done.action = #selector(apply)
@@ -50,6 +74,8 @@ final class ModelPanel: NSView, NSTextFieldDelegate {
     override func layout() {
         super.layout()
         mode.frame = NSRect(x: 16, y: 3, width: 126, height: 26)
+        planningLabel.frame = NSRect(x: bounds.width - 213, y: 6, width: 61, height: 21)
+        planning.frame = NSRect(x: bounds.width - 150, y: 2, width: 131, height: 27)
         for slot in [runner, reviewer] { slot.frame = NSRect(x: 19, y: 40, width: bounds.width - 38, height: 132) }
         footer.frame = NSRect(x: 20, y: 178, width: bounds.width - 40, height: 65)
         clear.frame = NSRect(x: 10, y: 244, width: 86, height: 34)
@@ -59,12 +85,12 @@ final class ModelPanel: NSView, NSTextFieldDelegate {
     @objc private func switchSlot() {
         runner.isHidden = mode.selectedSegment != 0
         reviewer.isHidden = !runner.isHidden
-        footer.stringValue = "配置和密钥仅本次启动有效。练习不调用模型。真实任务会向启用的服务发送操作名称和核验记录，可能产生费用。"
+        footer.stringValue = "配置和密钥仅本次启动有效。练习不调用模型。真实任务会向启用的服务发送操作名称和核验记录，可能计费。开启后续规划会增加执行模型请求，操作仍逐步审批。"
         footer.textColor = DeskStyle.mist
     }
     @objc private func reset() {
         // Closing the panel must never restore a key after explicit clearing.
-        beforeEditing = (nil, nil)
+        beforeEditing = (nil, nil, 0)
         runner.reset()
         reviewer.reset()
         switchSlot()
@@ -86,6 +112,7 @@ final class ModelPanel: NSView, NSTextFieldDelegate {
 
     @MainActor
     private final class Slot: NSView, NSTextFieldDelegate {
+        var onServiceChange: () -> Void = {}
         private let provider = NSPopUpButton()
         private let model = NSTextField()
         private let key = NSSecureTextField()
@@ -184,9 +211,10 @@ final class ModelPanel: NSView, NSTextFieldDelegate {
             url.placeholderString = disabled ? "—" : base[id] ?? "https://…/v1"
             model.placeholderString = disabled ? "无需模型" : "填写服务提供的模型名称"
             key.placeholderString = disabled ? "—" : optionalKey ? "可选" : "必填"
+            onServiceChange()
         }
         func controlTextDidChange(_ notification: Notification) {
-            if notification.object as? NSTextField === url { key.stringValue = "" }
+            if notification.object as? NSTextField === url { key.stringValue = ""; onServiceChange() }
         }
     }
 }

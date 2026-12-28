@@ -24,3 +24,4 @@ export type {
   MemoryFilter,MemoryOwner,MemoryScope,
 } from './experience.js'
 export type {BehaviorControl,BehaviorState,BehaviorDelta,BehaviorChange,BehaviorSample,BehaviorPrediction} from './behavior.js'
+export {behaviorTable} from './behavior.js'

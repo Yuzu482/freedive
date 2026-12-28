@@ -12,6 +12,10 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "imports": {
+    "#desktop-serial": {
+      "types": "./dist/serial.d.ts",
+      "default": "./dist/serial.js"
+    },
     "#desktop-language": {
       "types": "./dist/command-language.d.ts",
       "default": "./dist/command-language.js"
@@ -56,6 +60,8 @@
     "native/bridge.d.mts",
     "native/build.mjs",
     "native/macos/Driver.swift",
+    "native/macos/CanvasSurface.swift",
+    "native/macos/ExternalWindow.swift",
     "native/windows/Driver.cs"
   ],
   "bin": {

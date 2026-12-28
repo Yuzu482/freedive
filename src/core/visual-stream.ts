@@ -2,7 +2,7 @@ import {createActivityLearner} from './learning.js'
 import {attachPatterns,type ExperienceTask} from './experience.js'
 import {measureMotion,type MotionSample} from './motion.js'
 import {thumbnail,detailActivity,width,height,cols,rows,type ImagePlane} from './thumbnail.js'
-import type {InteractionPort,TaskStep} from './interaction.js'
+import type {InteractionPort,Operation,TaskStep} from './interaction.js'
 
 export type StreamKey=Readonly<{runId:string,scope:string,epoch:string}>
 export type StreamFrame=StreamKey & ImagePlane & Readonly<{
@@ -224,11 +224,12 @@ export function withVisualContext<R>(
       const combined=context?context+'\n'+extra:extra
       if(combined.length>2048)return view
       return {scope,context:combined,revision:view.revision,candidates:view.candidates,
-        invalidated:view.invalidated,experience:view.experience}
+        invalidated:view.invalidated,experience:view.experience,...(view.replanned ? {replanned:true} : {})}
     },
     current:view=>port.current(view),
     revalidate:(op,signal)=>port.revalidate(op,signal),
-    dispatch:(op,signal)=>port.dispatch(op,signal),
+    ...(port.allowReplan ? {allowReplan:(op:Operation)=>port.allowReplan!(op)} : {}),
+    dispatch:(op,signal,withdraw)=>port.dispatch(op,signal,withdraw),
     readback:(op,receipt,signal)=>port.readback(op,receipt,signal),
   }
 }

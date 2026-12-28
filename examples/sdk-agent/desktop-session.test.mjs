@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
 import {test} from 'node:test'
-import {createDesktopKernel, DesktopError, openDesktop} from '@freedive/core/desktop'
+import {createDesktopKernel, createEffectLearning, DesktopError, openDesktop} from '@freedive/core/desktop'
 
 const grant = ({pid, window, title}) => pid === 18 && window === '1' && title === 'A'
 const check = {action:'check', label:'Grid', checked:true}
@@ -249,4 +249,105 @@ test('effect values are copied before review and a revoked grant withdraws a pen
   assert.equal((await task).status,'stale')
   assert.equal(signal.aborted,true)
   assert.equal(app.writes().length,0)
+})
+
+const pressLayout = () => ({action:'press',label:'Layout',requirePress:true,
+  expectAll:[{label:'Grid',checked:true},{label:'Rulers',checked:true}]})
+
+test('indicator groups reject missing, repeated, mixed and independently writable proofs',async t=>{
+  const {start,app}=await setup(t)
+  const press=pressLayout(), [a,b]=press.expectAll
+  for (const invalid of [null,{},[],[a],[a,b,a,b],[a,null],[a,{...b,checked:1}],[a,,b]]) {
+    assert.throws(()=>start({actions:[{...press,expectAll:invalid}]}),code('invalid'))
+  }
+  for (const row of [{...press,expect:a},{...press,requirePress:1},{...check,requirePress:true},
+    {...check,expectAll:[a,b]},{...press,result:{role:'text',label:'Status',test:'equals',value:'Ready'}}])
+    assert.throws(()=>start({actions:[row]}),code('invalid'))
+  for (const actions of [[press,check],[check,press],[{...press,expectAll:[a,{label:'Ｇrid',checked:false}]}]])
+    assert.throws(()=>start({actions}),code('ambiguous'))
+  assert.deepEqual(app.calls.map(c=>c.op),['list'])
+})
+
+test('a strict press freezes three indicators, survives reorder and cannot reuse a prior verified run',async t=>{
+  const {start,app}=await setup(t)
+  app.controls.push({...box,ref:'b',label:'Rulers'},{...box,ref:'c',label:'Outline'},
+    {role:'button',ref:'d',label:'Layout',enabled:true})
+  app.onWrite=ack=>{
+    for (const row of app.controls) if (row.role==='check') row.checked=true
+    app.controls.reverse()
+    return ack
+  }
+  const press=pressLayout(), questions=[], reports=[]
+  press.expectAll.push({label:'Outline',checked:true})
+  const kernel=start({actions:[press],approve:q=>{questions.push(q);return allow(q)},onEffect:r=>reports.push(r)})
+  press.requirePress=false
+  press.expectAll[0].label='Changed'
+  press.expectAll.length=0
+  assert.equal((await kernel.submit('Check layout')).status,'done')
+  assert.equal((await kernel.submit('Check layout')).status,'blocked')
+  assert.match(questions[0].detail,/Must Press Layout.*Grid.*Rulers.*Outline/)
+  assert.deepEqual(questions.map(q=>q.kind),['action','done'])
+  assert.deepEqual(reports[0].indicators,{total:3,before:0,after:3})
+  assert.ok(Object.isFrozen(reports[0].indicators))
+  assert.deepEqual(app.writes().map(c=>[c.ref,c.action]),[['d','press']])
+  assert.ok(app.calls.every(c=>!c.observeRegions && !c.regionRefs))
+})
+
+test('an explicit strict press is never replaced by pressing an unrelated eligible button',async t=>{
+  const {start,app}=await setup(t)
+  app.controls[0].checked=true
+  app.controls.push({...box,ref:'b',label:'Rulers',checked:true},{...box,ref:'c',label:'Outline'},
+    {role:'button',ref:'d',label:'Layout',enabled:true})
+  let called=0
+  const kernel=start({actions:[{...check,label:'Outline'},pressLayout()],
+    model:async()=>{called++;return '1:1'}})
+  assert.equal((await kernel.submit('Check layout')).status,'blocked')
+  assert.equal(called,0)
+  assert.deepEqual(app.writes(),[])
+})
+
+test('an inactive desktop is distinct from an empty catalog and does not yield a session',async () => {
+  const app=stub()
+  app.transport.request=async c=>{
+    app.calls.push(c)
+    return {id:c.id,ok:false,error:'inactive'}
+  }
+  await assert.rejects(openDesktop({pid:18,transport:app.transport}),code('inactive'))
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.deepEqual(app.calls.map(c=>c.op),['list'])
+  assert.equal(app.closed,1)
+})
+
+test('losing the desktop after approval invalidates the grant before a possible write',async t => {
+  const {app,session,start}=await setup(t)
+  const audit=[]
+  let reads=0
+  app.onRead=data=>++reads===2 ? {id:data.id,ok:false,error:'inactive'} : data
+  const kernel=start({audit(e){audit.push(e)}})
+  const result=await kernel.submit('Check Grid')
+  assert.ok(audit.some(e=>e.phase==='allowed'))
+  assert.ok(!audit.some(e=>e.phase==='dispatch'))
+  assert.notEqual(result.status,'done')
+  assert.deepEqual([result.dispatched,app.writes().length],[0,0])
+  assert.equal(session.failure,'inactive')
+  await kernel.close()
+  await assert.rejects(session.inspect('1',grant),code('closed'))
+  assert.equal(reads,2)
+})
+
+test('an inactive desktop during readback leaves exactly one uncertain write and no learned success',async t => {
+  const {app,session,start}=await setup(t)
+  const learning=createEffectLearning()
+  const reports=[]
+  let reads=0
+  app.onRead=data=>++reads===3 ? {id:data.id,ok:false,error:'inactive'} : data
+  const kernel=start({learning,onEffect:e=>reports.push(e)})
+  const result=await kernel.submit('Check Grid')
+  assert.deepEqual([result.dispatched,result.receipts,result.verified],[1,1,0])
+  assert.equal(session.failure,'inactive')
+  assert.deepEqual(reports.map(r=>r.verdict),['unknown'])
+  assert.equal(learning.count(),0)
+  await kernel.close()
+  await assert.rejects(session.inspect('1',grant),code('closed'))
+  assert.equal(app.writes().length,1)
 })

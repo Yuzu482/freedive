@@ -19,6 +19,7 @@ struct Question {
     let step: Int
     let kind: String
     let detail: String
+    let canCorrect: Bool
 }
 
 enum HostError: Error { case protocolError, resources, preview }
@@ -34,20 +35,32 @@ struct Session {
     private(set) var binding: Binding?
     private(set) var question: Question?
     private(set) var goal = ""
+    private(set) var nextGoal: String?
+    private var continuation: String?
+    private var continuePractice = false
+    var canContinue: Bool { continuation != nil }
     private var expectedPID: Int?
     private var expectedWindow: Choice?
     var busy: Bool { [.starting, .listing, .binding, .running, .stopping, .releasing].contains(phase) }
     var active: Bool { phase == .running || phase == .stopping }
 
-    mutating func list(_ pid: Int?) -> Command? {
+    mutating func list(_ pid: Int?, instance: String? = nil) -> Command? {
         guard phase == .select else { return nil }
         if let pid, !(1...Int(Int32.max)).contains(pid) { return nil }
         expectedPID = pid
         phase = pid == nil ? .binding : .listing
         problem = false
         message = pid == nil ? "正在准备离线练习…" : "正在读取已选应用的窗口标题…"
-        if let pid { return ["type": "list", "pid": pid] }
-        return ["type": "practice"]
+        var command: Command = ["type": "practice"]
+        if let pid { command = ["type": "list", "pid": pid] }
+        if pid != nil, let instance, let stamp = UInt64(instance), stamp > 0, String(stamp) == instance {
+            command["instance"] = instance
+        }
+        if let continuation, continuePractice == (pid == nil) {
+            command["continuation"] = continuation
+        }
+        continuation = nil
+        return command
     }
 
     mutating func bind(_ index: Int) -> Command? {
@@ -59,26 +72,34 @@ struct Session {
         return ["type": "bind", "pid": pid, "window": target.window]
     }
 
-    mutating func submit(_ input: String, model: Command?, reviewer: Command?) -> Command? {
+    mutating func submit(_ input: String, model: Command?, reviewer: Command?, lookahead: String? = nil) -> Command? {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard phase == .ready, let binding, !text.isEmpty, text.utf16.count <= 800, plain(text) == text else { return nil }
         var command: Command = ["type": "submit", "goal": text]
-        if !binding.practice {
+        if !binding.practice && !text.hasPrefix(":") {
+            if let lookahead {
+                guard model != nil, ["serial", "overlap"].contains(lookahead) else { return nil }
+                command["lookahead"] = lookahead
+            }
             command["model"] = model
             command["reviewer"] = reviewer
         }
         phase = .running
+        nextGoal = nil
         problem = false
         goal = text
-        message = "正在核对控件…"
+        message = text.hasPrefix(":") ? "正在处理本地命令…" : "正在核对控件…"
         return command
     }
 
-    mutating func answer(_ id: String, allow: Bool) -> Command? {
-        guard phase == .running, let question, question.id == id else { return nil }
+    mutating func answer(_ id: String, allow: Bool, correct: Bool = false) -> Command? {
+        guard phase == .running, let question, question.id == id,
+              !correct || (!allow && question.canCorrect) else { return nil }
         self.question = nil
         message = allow ? "正在核对本次操作…" : "已拒绝，正在结束任务…"
-        return ["type": "decision", "id": id, "allow": allow]
+        var command: Command = ["type": "decision", "id": id, "allow": allow]
+        if correct { command["correction"] = "order" }
+        return command
     }
 
     mutating func stop() -> Command? {
@@ -90,7 +111,7 @@ struct Session {
     }
 
     mutating func release() -> Command? {
-        guard ![.starting, .select, .releasing, .failed].contains(phase) else { return nil }
+        guard ![.starting, .releasing, .failed].contains(phase), phase != .select || canContinue else { return nil }
         self = Session()
         phase = .releasing
         message = "正在撤销授权…"
@@ -106,7 +127,7 @@ struct Session {
 
     mutating func receive(_ line: Data) throws {
         let event = try JSONDecoder().decode(Event.self, from: line)
-        if phase == .releasing && event.type != "released" { return }
+        if phase == .releasing && (event.type != "released" || event.continuation != nil) { return }
         switch event.type {
         case "ready":
             guard phase == .starting else { throw HostError.protocolError }
@@ -117,7 +138,7 @@ struct Session {
                   Set(options.map(\.window)).count == options.count else { throw HostError.protocolError }
             windows = options
             phase = .windows
-            message = options.isEmpty ? "未找到可用窗口，请返回后重试。" : "授权后可读取所选窗口的控件和普通输入框内容。"
+            message = options.isEmpty ? "未找到可用窗口，请返回后重试。" : "授权后可读取窗口控件和普通输入框。明确要求核验区域时还会读取列表、表格和静态文本。"
         case "bound":
             guard phase == .binding, let practice = event.practice, let pid = event.pid,
                   let token = event.window, let title = event.title else { throw HostError.protocolError }
@@ -127,11 +148,18 @@ struct Session {
             }
             binding = Binding(pid: pid, target: selected, practice: practice, example: event.goal)
             phase = .ready
-            message = practice ? "离线练习仅操作模拟控件，不访问真实窗口或模型。" : "已授权此窗口。每次写入前都会单独征求确认。"
+            nextGoal = event.nextGoal
+            let notice = practice ? "离线练习仅操作模拟控件，不访问真实窗口或模型。" : "已授权此窗口。每次写入前都会单独征求确认。"
+            message = event.message ?? (notice + " 输入 :memory on 启用顺序建议。")
         case "released":
+            let previous = phase == .running ? binding : nil
             self = Session()
             phase = .select
-            problem = event.message != nil
+            if let previous, let id = event.continuation, UUID(uuidString: id) != nil {
+                continuation = id
+                continuePractice = previous.practice
+            }
+            problem = event.message != nil && !canContinue
             message = event.message ?? "已撤销授权，请重新选择。"
         case "state":
             guard let status = event.status, let detail = event.message else { throw HostError.protocolError }
@@ -152,7 +180,8 @@ struct Session {
             guard phase == .running, binding != nil, question == nil, let id = event.id, !id.isEmpty,
                   let kind = event.kind, ["action", "done"].contains(kind),
                   let detail = event.detail, !detail.isEmpty else { throw HostError.protocolError }
-            question = Question(id: id, step: event.step ?? 0, kind: kind, detail: detail)
+            question = Question(id: id, step: event.step ?? 0, kind: kind, detail: detail,
+                                canCorrect: kind == "action" && event.canCorrect == true)
         case "withdraw":
             if event.id == question?.id { question = nil }
         case "result":
@@ -172,7 +201,9 @@ struct Session {
         let type: String
         let pid, step, dispatched, receipts, verified: Int?
         let title, window, goal, id, status, message, kind, detail: String?
+        let nextGoal, continuation: String?
         let practice: Bool?
+        let canCorrect: Bool?
         let windows: [Choice]?
     }
 }

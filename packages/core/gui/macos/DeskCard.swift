@@ -23,10 +23,15 @@ final class DeskCard: NSView, NSTextFieldDelegate {
     private let quit = DeskButton("退出", .icon("power"))
     private var yes: DeskButton?
     private var no: DeskButton?
+    private var correct: DeskButton?
     private struct Application {
         let name: String
         let pid: Int
         let live: NSRunningApplication?
+        var instance: String? {
+            guard let seconds = live?.launchDate?.timeIntervalSince1970, seconds.isFinite, seconds > 0 else { return nil }
+            return String(seconds.bitPattern)
+        }
         var description: String { "\(plain(name)) · PID \(pid)" }
     }
     private var applications = [Application]()
@@ -151,7 +156,7 @@ final class DeskCard: NSView, NSTextFieldDelegate {
             }
             windows.selectItem(at: 0)
         }
-        if session.phase == .ready && before == .binding { prompt.stringValue = "" }
+        if session.phase == .ready && before == .binding { prompt.stringValue = session.nextGoal ?? "" }
         render()
         if session.phase == .ready && before != .ready && !editing { focus() }
     }
@@ -226,7 +231,7 @@ final class DeskCard: NSView, NSTextFieldDelegate {
     @objc private func connect() {
         guard !editing, !authorize.isHidden, authorize.isEnabled, checkTarget() else { return }
         let command = session.phase == .windows ? session.bind(windows.indexOfSelectedItem - 1)
-            : session.list(target?.pid)
+            : session.list(target?.pid, instance: target?.instance)
         if let command { render(); emit(command) }
     }
 
@@ -260,8 +265,10 @@ final class DeskCard: NSView, NSTextFieldDelegate {
     }
     @objc private func submit() {
         guard !editing, !prompt.isHidden, send.isEnabled, checkTarget() else { return }
-        let (model, reviewer) = session.binding?.practice == false ? settings.configs : (nil, nil)
-        guard let command = session.submit(prompt.stringValue, model: model, reviewer: reviewer) else { return }
+        let local = prompt.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix(":")
+        let (model, reviewer) = session.binding?.practice == false && !local ? settings.configs : (nil, nil)
+        guard let command = session.submit(prompt.stringValue, model: model, reviewer: reviewer,
+                                           lookahead: settings.lookahead) else { return }
         window?.makeFirstResponder(self)
         prompt.stringValue = ""
         render()
@@ -270,11 +277,12 @@ final class DeskCard: NSView, NSTextFieldDelegate {
     @objc private func answer(_ sender: DeskButton) {
         // A mouse-down attached to a withdrawn question must never decide the
         // next one. Each question gets new controls, even on a rapid re-prompt.
-        guard sender === yes || sender === no, window?.isVisible == true,
+        guard sender === yes || sender === no || sender === correct, window?.isVisible == true,
               NSApp.currentEvent?.type != .keyDown, let id = session.question?.id else { return }
-        if sender === yes, let event = NSApp.currentEvent, event.type == .leftMouseUp, event.clickCount > 1 { return }
+        if sender === yes || sender === correct, let event = NSApp.currentEvent,
+           event.type == .leftMouseUp, event.clickCount > 1 { return }
         guard checkTarget() else { return }
-        guard let command = session.answer(id, allow: sender === yes) else { return }
+        guard let command = session.answer(id, allow: sender === yes, correct: sender === correct) else { return }
         render()
         emit(command)
     }
@@ -305,7 +313,9 @@ final class DeskCard: NSView, NSTextFieldDelegate {
         place(hide, w - 44, 12, 30, 30)
         place(quit, w - 76, 12, 30, 30)
         place(models, w - 131, 12, 54, 30, control)
-        place(select, w - 213, 12, 82, 30, control && !choosing)
+        select.title = session.canContinue ? "取消接续" : "切换应用"
+        select.setAccessibilityLabel(select.title)
+        place(select, w - 213, 12, 82, 30, control && (!choosing || session.canContinue))
         place(settings, 0, 48, w, 292, editing)
         place(apps, 17, 53, w - 197, 29, control && choosing)
         place(refresh, w - 178, 51, 31, 30, control && choosing)
@@ -372,8 +382,10 @@ final class DeskCard: NSView, NSTextFieldDelegate {
         stop.isEnabled = session.phase == .running
         yes?.removeFromSuperview()
         no?.removeFromSuperview()
+        correct?.removeFromSuperview()
         yes = nil
         no = nil
+        correct = nil
         if let q, !editing {
             let approve = DeskButton(q.kind == "done" ? "确认结束" : "允许这一次", .approve)
             let reject = DeskButton("拒绝", .decline)
@@ -381,6 +393,12 @@ final class DeskCard: NSView, NSTextFieldDelegate {
             no = reject
             button(approve, #selector(answer(_:)), "只确认本次请求")
             button(reject, #selector(answer(_:)), "拒绝本次请求")
+            if q.canCorrect {
+                let feedback = DeskButton("拒绝并纠正", .decline)
+                correct = feedback
+                button(feedback, #selector(answer(_:)), "拒绝本次操作并撤回这条顺序建议")
+                place(feedback, w - 330, y + 10, 112, 34)
+            }
             place(reject, w - 210, y + 10, 68, 34)
             place(approve, w - 134, y + 10, 116, 34)
         }

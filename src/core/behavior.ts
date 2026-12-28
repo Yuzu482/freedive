@@ -90,17 +90,23 @@ export function compareBehavior(before:BehaviorState,after:BehaviorState,target:
   return Object.freeze({effect,changes:Object.freeze(changes),...(panel?{panel}:{})})
 }
 
+type Cadence = {
+  observe(at:number,outcome:'match'|'conflict'):number
+  current(now:number):number
+}
+
 // One table per isolated scope, document and build. A command gets at most
 // one vote per state/action per independent session, including after eviction.
-export function behaviorTable(){
-  const rows=new Map<string,{history:BehaviorSample[],disputed:boolean}>()
+export function behaviorTable(cadence?:()=>Cadence){
+  type Vote={sample:BehaviorSample,at:number,halfLifeMs:number}
+  type Row={history:Vote[],disputed:boolean,streak:number,latest:number,ordinal:number,cadence?:Cadence}
+  const rows=new Map<string,Row>()
   let voters=new WeakMap<object,Set<string>>()
   let committed=0
   const key=(state:number,target:number)=>state+'/'+target
-  function predict(state:number,target:number):BehaviorPrediction{
-    const row=rows.get(key(state,target)),samples=row?.history??[]
+  function summarize(row:Row|undefined,samples:Vote[]):BehaviorPrediction{
     const groups=new Map<number,{after:number,delta:BehaviorDelta,count:number,verified:number}>()
-    for(const sample of samples){
+    for(const {sample} of samples){
       const {after,delta}=sample
       const group=groups.get(after)??{after,delta,count:0,verified:0}
       group.count++
@@ -112,23 +118,74 @@ export function behaviorTable(){
     return Object.freeze({support,outcomes:Object.freeze(outcomes),unknown:1/(support+1),
       consistent:support>=3&&groups.size===1&&!row?.disputed})
   }
-  function record(session:object,sample:BehaviorSample){
+  function predict(state:number,target:number,since=-Infinity){
+    const row=rows.get(key(state,target))
+    return summarize(row,row?.history.filter(v=>v.at>since)??[])
+  }
+  function timed(state:number,target:number,now:number){
+    const row=rows.get(key(state,target))
+    const history=row?.history??[]
+    // An increase applies to the new vote only. Keep the latest physical
+    // vote in the freshness check even if a longer-lived older vote survives.
+    const retained=history.filter(v=>now>=v.at&&now-v.at<4*v.halfLifeMs)
+    const hits=history.slice(-8).map(({at,halfLifeMs})=>({at,halfLifeMs}))
+    return {prediction:summarize(row,retained),hits,halfLifeMs:row?.cadence?.current(now)}
+  }
+  function record(session:object,sample:BehaviorSample,at?:number,ordinal=0){
     const id=key(sample.before,sample.target)
     const seen=voters.get(session)??new Set<string>()
-    const row=rows.get(id)??{history:[],disputed:false}
-    if(seen.has(id)||seen.size>=256){
-      if(row.history.some(p=>p.after!==sample.after))row.disputed=true
+    const row:Row=rows.get(id)??{history:[],disputed:false,streak:0,latest:0,ordinal:0}
+    const history=row.history
+    const duplicate=seen.has(id)||seen.size>=256
+    let conflict=false
+    // With observation times, a delayed audit cannot advance the current run.
+    // A contradiction retracts it even when that session cannot vote again.
+    if(at!==undefined){
+      // Different sessions may read the same clock tick but finish their
+      // audits out of order. Untimed callers do not provide an ordinal.
+      if(!Number.isFinite(at)||at<row.latest||!Number.isSafeInteger(ordinal)||ordinal<0||
+        at===row.latest&&ordinal>0&&ordinal<=row.ordinal)return false
+      row.latest=at
+      row.ordinal=ordinal
+      const previous=history.at(-1)
+      if(previous&&previous.sample.after!==sample.after){
+        // Expired history may still be retained for dispute accounting.
+        // It cannot shorten the lifetime of a genuinely cold observation.
+        conflict=at-previous.at<4*previous.halfLifeMs
+        // A single already-counted session can withdraw trust, but its
+        // retries cannot repeatedly shorten the same disputed interval.
+        if(conflict&&duplicate&&(!row.disputed||row.streak))row.cadence?.observe(at,'conflict')
+        row.disputed=true
+        row.streak=0
+      }
+    }
+    if(duplicate){
+      if(at===undefined&&history.some(p=>p.sample.after!==sample.after))row.disputed=true
       return false
+    }
+    let halfLifeMs=Infinity
+    if(cadence&&at!==undefined){
+      row.cadence??=cadence()
+      halfLifeMs=row.cadence.observe(at,conflict?'conflict':'match')
     }
     seen.add(id)
     voters.set(session,seen)
-    const history=row.history
-    history.push(sample)
+    history.push({sample,at:at??0,halfLifeMs})
+    // Expiry alone must never resolve a dispute. Only a new independent
+    // streak can replace the conflicting history in the timed desktop path.
+    if(at!==undefined&&row.disputed&&++row.streak>=3){
+      history.splice(0,history.length-3)
+      row.disputed=false
+      row.streak=0
+    }
     if(history.length>32)history.shift()
     if(!rows.has(id)&&rows.size>=256)rows.delete(rows.keys().next().value!)
     rows.set(id,row)
     committed++
     return true
   }
-  return {predict,record,count:()=>committed,clear(){rows.clear();voters=new WeakMap();committed=0}}
+  function timestamps(state:number,target:number){
+    return rows.get(key(state,target))?.history.slice(-8).map(v=>v.at)??[]
+  }
+  return {predict,timed,record,timestamps,count:()=>committed,clear(){rows.clear();voters=new WeakMap();committed=0}}
 }

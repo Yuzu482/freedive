@@ -1,6 +1,8 @@
 import {nativeTransport} from '#desktop-native'
-import {DesktopError, inspectView, reply, requireDesktop, snapshot, windows,
-  type Authorize, type Command, type DesktopTransport, type Inspection, type Target, type WindowInfo} from './protocol.js'
+import {DesktopError, inspectView, nextCanvas, reply, requireDesktop, snapshot, windows,
+  type Authorize, type Command, type Projection, type DesktopTransport, type Inspection, type RegionInspection, type Target, type WindowInfo} from './protocol.js'
+
+declare const process: {platform: string}
 
 export type OpenDesktopOptions = Readonly<{pid: number, requestTimeoutMs?: number, signal?: AbortSignal} & (
   | {executable: string, transport?: never}
@@ -8,9 +10,13 @@ export type OpenDesktopOptions = Readonly<{pid: number, requestTimeoutMs?: numbe
 )>
 export interface DesktopSession {
   readonly pid: number
+  /** Terminal driver error. Recovery requires a new session and grant. */
+  readonly failure?: DesktopError['code']
   readonly windows: readonly WindowInfo[]
-  /** Permanently binds this session to the selected window. Returns no values or action refs. */
+  /** Permanently binds this session to the selected window. Omits input text and action refs. Popup values and options are local. */
   inspect(window: string, authorize: Authorize, signal?: AbortSignal): Promise<Inspection>
+  /** Explicit read-only discovery. Row contents and native references stay private. */
+  inspectRegions(window: string, authorize: Authorize, signal?: AbortSignal): Promise<RegionInspection>
   close(): Promise<void>
 }
 
@@ -36,8 +42,11 @@ class Connection {
   private stopped?: Promise<void>
   occupied = false
   uncertain = false
+  failure?: DesktopError['code']
 
-  constructor(pid: number, transport: DesktopTransport, timeout: number, private readonly native: boolean) {
+  get fresh() { return !this.bound && !this.occupied && !this.revoked.signal.aborted && !this.uncertain }
+
+  constructor(pid: number, transport: DesktopTransport, timeout: number, readonly native: boolean) {
     this.pid = pid
     this.transport = transport
     this.timeout = timeout
@@ -52,10 +61,37 @@ class Connection {
     return Object.freeze({...entry, pid:this.pid})
   }
 
-  send(message: Message, live: () => boolean) {
-    const task = this.serial.then(async () => {
-      requireDesktop(!this.revoked.signal.aborted && live() && !this.revoked.signal.aborted, 'stale')
+  send(message: Message, live: () => boolean, withdraw?:()=>never) {
+    return this.enqueue(message.op==='write', live, async signal=>{
       const command = Object.freeze({...message, id:++this.next, pid:this.pid}) as Command
+      return reply(await this.transport.request(command,signal),command)
+    },withdraw)
+  }
+
+  // The driver consumes the first lease even on an error. Never issue an
+  // extra read or restamp a late reply while waiting for the pixel pipe.
+  advanceCanvas(result:Record<string,unknown>,previous:number) {
+    const observedAt=performance.now()
+    try {
+      requireDesktop(previous===this.revision)
+      const view=nextCanvas(result,previous)
+      this.revision=view.revision
+      return {snapshot:view,observedAt}
+    } catch (error) {
+      this.failure='protocol'
+      void this.close().catch(()=>{})
+      throw error
+    }
+  }
+
+  // A trusted window-local adapter shares the device's one-writer queue,
+  // deadline and shutdown semantics. It never receives the device pipe.
+  enqueue<T>(write:boolean, live:()=>boolean, perform:(signal:AbortSignal)=>Promise<T>, withdraw?:()=>never) {
+    const task = this.serial.then(async () => {
+      if (this.revoked.signal.aborted || !live() || this.revoked.signal.aborted) {
+        withdraw?.()
+        throw new DesktopError('stale')
+      }
       const deadline = new AbortController()
       let timer: ReturnType<typeof setTimeout> | undefined
       // Closing a whole session can tear down a pending read, including list.
@@ -63,7 +99,7 @@ class Connection {
       // intact for the next task and cannot interrupt an in-flight mutation.
       let cancelRead: (() => void) | undefined
       const timeout = new Promise<never>((_, reject) => {
-        if (command.op !== 'write') {
+        if (!write) {
           cancelRead = () => {
             reject(new DesktopError('closed'))
             deadline.abort()
@@ -76,12 +112,13 @@ class Connection {
         }, this.timeout)
       })
       try {
-        const response = await Promise.race([this.transport.request(command, deadline.signal), timeout])
-        return reply(response, command)
+        return await Promise.race([perform(deadline.signal), timeout])
       } catch (error) {
         // A lost or uncorrelated response must never be retried on this pipe.
+        const failure = error instanceof DesktopError ? error : new DesktopError('unavailable')
+        this.failure = failure.code
         void this.close().catch(() => {})
-        throw error instanceof DesktopError ? error : new DesktopError('unavailable')
+        throw failure
       } finally {
         clearTimeout(timer)
         if (cancelRead) this.revoked.signal.removeEventListener('abort', cancelRead)
@@ -91,11 +128,17 @@ class Connection {
     return task
   }
 
-  async read(target: Target, live: () => boolean) {
-    const result = await this.send({op:'read', window:target.window}, live)
+  async read(target: Target, live: () => boolean, regions = false, query:Projection = {}) {
+    const request = regions && !(this.native && process.platform === 'win32')
+    const extra = this.native && process.platform==='win32' ? {} : query
+    const result = await this.send({op:'read', window:target.window, ...(request ? {observeRegions:true as const} : {}),
+      ...(extra.menu ? {menuPath:extra.menu.path,menuScope:extra.menu.scope} : {}),
+      ...(extra.canvas ? {observeCanvas:true as const} : {}),
+      ...(extra.geometry ? {observeGeometry:true as const} : {})}, live)
     let view
-    try { view = snapshot(result, this.revision) }
+    try { view = snapshot(result, this.revision, extra) }
     catch (error) {
+      this.failure = 'protocol'
       void this.close().catch(() => {})
       throw error
     }
@@ -144,22 +187,38 @@ export async function openDesktop(options: OpenDesktopOptions): Promise<DesktopS
   try {
     const response = await link.send({op:'list'}, () => !signal?.aborted)
     requireDesktop(!link.revoked.signal.aborted, 'closed')
+    async function inspect(window:string, authorize:Authorize, until:AbortSignal|undefined, regions:boolean) {
+      const target = link.bind(session, window)
+      link.occupied = true
+      try {
+        const ready = () => !until?.aborted && authorize(target) === true && !until?.aborted
+        return await link.read(target, ready, regions)
+      } finally { link.occupied = false }
+    }
     const session: DesktopSession = {
       pid, windows:windows(response.windows),
+      get failure() { return link.failure },
       async inspect(window, authorize, until) {
-        const target = link.bind(session, window)
-        link.occupied = true
-        try {
-          const ready = () => !until?.aborted && authorize(target) === true && !until?.aborted
-          return inspectView(await link.read(target, ready))
-        } finally { link.occupied = false }
+        return inspectView(await inspect(window,authorize,until,false))
+      },
+      async inspectRegions(window, authorize, until) {
+        const {revision,panel,regions} = await inspect(window,authorize,until,true)
+        return Object.freeze({revision,panel,regions:Object.freeze((regions ?? []).map(region => {
+          const {role,label,items,complete,selectionKnown,selected} = region
+          return Object.freeze({role,label,complete,count:items.length,
+            ...(selectionKnown ? {selectedCount:selected.length} : {})})
+        }))})
       },
       close:() => link.close(),
     }
     sessions.set(session, link)
     return Object.freeze(session)
   } catch (error) {
-    void link.close().catch(() => {})
+    // A failed open returns no session for the host to drain. Wait for our
+    // native helper to exit before reporting the error, so an explicit fresh
+    // grant cannot race the PID reservation. Injected transports are unbounded.
+    const closed = link.close().catch(() => {})
+    if (native) await closed
     throw error
   }
 }

@@ -10,9 +10,16 @@ export type Observation=Readonly<{
   scope:string
   revision:number
   context?:string
+  /** A verified navigation step did not expose the requested target.
+   * The host found a different path, with no new write or prior approval. */
+  replanned?:boolean
   /** Optional numeric categories are local to the host. They are removed
    * before projection to a model, approval, dispatch or audit. */
   candidates:readonly (Candidate & {
+    /** Local effect identity (1–256 UTF-16 units). Keep it unique within
+     * the window and stable across a reflow. Change it if the target or
+     * its prerequisites change. Never used to dispatch or shown to models. */
+    readonly continuity?:string
     readonly category?:number
     readonly cell?:number
     /** Optional local names for matching an instruction across languages.
@@ -25,6 +32,11 @@ export type Observation=Readonly<{
      * Omit unless the host can verify later user selections in this group. */
     readonly feedbackGroup?:number
   })[]
+  /** Up to nine explicitly requested, identifiable effects the host can
+   * consider after a successful step. Omit unresolved conditions. Include
+   * only public labels, with private arguments in detail as for candidates.
+   * These rows cannot be selected until freshly offered as candidates. */
+  successors?:readonly (Candidate & {readonly continuity:string})[]
   /** Bind the same handle and intent on every view, including completion.
    * An unclassified intervening step permanently breaks the ordered prefix. */
   experience?:Readonly<{
@@ -47,7 +59,12 @@ export interface InteractionPort<R> {
   observe(step:TaskStep,goal:string,signal:AbortSignal):Promise<Observation>
   current(view:ViewRef):boolean
   revalidate(action:Operation,signal:AbortSignal):Promise<boolean>
-  dispatch(action:Operation,signal:AbortSignal):Promise<Delivery<R>>
+  /** Optional, synchronous. Only consulted after a negative preflight and
+   * before any release. True requests one fresh proposal, never a dispatch. */
+  allowReplan?(action:Operation):boolean
+  /** A queued adapter may withdraw at its last guard before touching the
+   * device. Never call this after attempting I/O or for an uncertain result. */
+  dispatch(action:Operation,signal:AbortSignal,withdrawBeforeSend?:()=>never):Promise<Delivery<R>>
   /** Must independently read a newer view. A delivery receipt is not evidence. */
   readback(action:Operation,receipt:R,signal:AbortSignal):Promise<Evidence>
 }
@@ -70,7 +87,7 @@ export interface Kernel {
   close():Promise<void>
 }
 export type AuditEvent=TaskStep & Readonly<{
-  phase:'started'|'observed'|'asked'|'allowed'|'rejected'|'cancelled'|'released'|
+  phase:'started'|'observed'|'asked'|'allowed'|'rejected'|'cancelled'|'replanned'|'released'|
     'dispatch'|'receipt'|'verified'|'finished'
   elapsedMs:number
   id?:string
@@ -88,6 +105,16 @@ export interface KernelOptions<R> {
   readonly watchContext?:(runId:string)=>AbortSignal
   /** Optional second model. Both must agree on the same complete choice. */
   readonly planner?:Model
+  /** Optional, advisory only. Plan one successor after approval and full
+   * agreement. Serial waits before preflight, overlap waits after readback.
+   * Both require fresh model selection, review and approval for that step. */
+  readonly lookahead?:Readonly<{
+    mode:'serial'|'overlap'
+    model:Model
+    /** From request start through fresh binding, 1–30000 ms. Defaults to
+     * 5000. Expiry discards only the hint. The task deadline still applies. */
+    maxAgeMs?:number
+  }>
   readonly approve:(question:Question,signal:AbortSignal)=>Promise<Decision>
   /** Synchronous. Throw or return false if the local record cannot be appended. */
   readonly audit:(event:AuditEvent)=>void|boolean

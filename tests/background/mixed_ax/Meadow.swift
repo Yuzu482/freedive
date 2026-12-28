@@ -71,6 +71,53 @@ gardenPanel.title = "Garden"
 ChildGuard.install()
 #endif
 let view = gardenPanel.contentView!
+#if SDK_DESKTOP_PROOF
+let sidebar = NSTextField(labelWithString:"Collapsed")
+if scenario == "sidebar" {
+    sidebar.frame = NSRect(x:28,y:160,width:204,height:24)
+    sidebar.setAccessibilityLabel("Sidebar")
+    sidebar.setAccessibilityIdentifier("sidebar-result")
+    view.addSubview(sidebar)
+}
+// Native, read-only accessibility regions in the transparent child. Keep
+// widget state separate from the host's candidate and verdict calculations.
+let collection = NSView(frame:NSRect(x:24,y:40,width:408,height:128))
+let isList = scenario.hasPrefix("filter-")
+let isTable = scenario == "selection"
+let regionRows = ["Blue 海","Green"].enumerated().map { index, label in
+    let row = NSView(frame:NSRect(x:8,y:74-index*54,width:360,height:42))
+    row.setAccessibilityElement(true)
+    row.setAccessibilityRole(isTable ? .row : .group)
+    row.setAccessibilityLabel(label)
+    row.setAccessibilityIdentifier("row-" + String(index))
+    row.setAccessibilityChildren([])
+    return row
+}
+@MainActor enum ResultScene {
+    static func updateRows(_ rows: [NSView], selected: Int? = nil) {
+        for row in collection.subviews where !rows.contains(row) { row.removeFromSuperview() }
+        for row in rows where row.superview == nil { collection.addSubview(row) }
+        collection.setAccessibilityChildren(rows)
+        if let i=selected {
+            for (j,row) in rows.enumerated() { row.setAccessibilitySelected(j == i) }
+            collection.setAccessibilityRows(rows)
+            collection.setAccessibilityVisibleRows(rows)
+            collection.setAccessibilitySelectedRows([rows[i]])
+        } else {
+            collection.setAccessibilityVisibleChildren(rows)
+        }
+        NSAccessibility.post(element:collection,notification:.layoutChanged)
+    }
+}
+if isList || isTable {
+    collection.setAccessibilityElement(true)
+    collection.setAccessibilityRole(isTable ? .table : .list)
+    collection.setAccessibilityLabel("Results")
+    collection.setAccessibilityIdentifier("result-region")
+    view.addSubview(collection)
+    ResultScene.updateRows(regionRows,selected:isTable ? 1 : nil)
+}
+#endif
 // All state is synthetic. Expose a real native text setter and physical
 // AppKit button actions. The in-window sheet never becomes a separate window.
 var count = 0
@@ -89,6 +136,17 @@ let labels = ["Outline","Guides","Caption","Review","Back","Outline Copy","Capti
         // A non-key panel has no field editor. Implement the native AX setter
         // against the control's actual text storage. Never request focus.
         stringValue = scenario == "wrong-text" ? s+"!" : s
+        #if SDK_DESKTOP_PROOF
+        if isList {
+            guard s == "Blue 海" && count == 0 else { Log.stop("unexpected-filter") }
+            switch scenario {
+            case "filter-hit", "filter-rollback": ResultScene.updateRows([regionRows[0]])
+            case "filter-wrong": ResultScene.updateRows([regionRows[1]])
+            case "filter-silent": break
+            default: Log.stop("unexpected-scenario")
+            }
+        }
+        #endif
         Log.changed("Caption",self)
     }
 }
@@ -109,6 +167,18 @@ var caption = Draft(frame:NSRect(x:28,y:305,width:220,height:30))
         row["actions"]=count
         row["states"]=indicators.filter{$0.value.state == .on}.map{$0.key}.sorted()
         row["text"]=caption.stringValue
+        #if SDK_DESKTOP_PROOF
+        if scenario == "sidebar" { row["sidebar"] = sidebar.stringValue }
+        if isList || isTable {
+            row["members"] = regionRows.indices.filter { regionRows[$0].superview === collection }
+            // Only table rows expose AXSelected. Querying it on group rows
+            // inside an AXValue setter can make AppKit return -25205 even
+            // though the text and list have already changed.
+            if isTable {
+                row["selection"] = regionRows.indices.filter { regionRows[$0].isAccessibilitySelected() }
+            }
+        }
+        #endif
         row["sheet"]=active?.accessibilityLabel() ?? ""
         #if BUTTON_PROOF
         row["direct"] = (commands["Outline"] as? ToggleButton)?.on ?? false
@@ -185,6 +255,13 @@ var caption = Draft(frame:NSRect(x:28,y:305,width:220,height:30))
         #else
         switch name {
         case "Outline","Guides":
+            #if SDK_DESKTOP_PROOF
+            if scenario == "sidebar" && name == "Outline" {
+                sidebar.stringValue = "Expanded"
+                NSAccessibility.post(element:sidebar,notification:.valueChanged)
+            }
+            if isTable && name == "Outline" { ResultScene.updateRows(regionRows,selected:0) }
+            #endif
             let marker=indicators[name+" active"]!
             if !(scenario=="noeffect" && name=="Guides") {marker.state = .on}
             NSAccessibility.post(element:marker,notification:.valueChanged)
@@ -274,6 +351,43 @@ for (i,name) in ["Outline active","Guides active","Reviewed"].enumerated(){
 configure(caption,"Caption")
 let other=NSTextField(frame:NSRect(x:280,y:305,width:196,height:30))
 configure(other,"Caption Copy")
+#if SDK_DESKTOP_PROOF
+// Different display names, order and roles must not change the private
+// identities used to check which native object actually received an action.
+if scenario == "localized" {
+    caption.setAccessibilityLabel("图注")
+    indicators["Reviewed"]!.title = "Show Line Numbers"
+    (caption.frame,other.frame) = (other.frame,caption.frame)
+}
+if scenario == "ambiguous" { other.setAccessibilityLabel("图注") }
+if scenario == "duplicate" { other.setAccessibilityLabel("Caption") }
+if scenario == "subroles" {
+    // Use the same native operations with the AX pairs exposed by AccessKit.
+    commands["Outline"]!.setAccessibilitySubrole(.unknown)
+    indicators["Outline active"]!.setAccessibilitySubrole(.toggle)
+    indicators["Reviewed"]!.setAccessibilitySubrole(.toggle)
+    caption.setAccessibilitySubrole(.unknown)
+    // Keep an incompatible pair, a window action and a secure field out of the view.
+    commands["Outline Copy"]!.setAccessibilitySubrole(.toggle)
+    commands["Review"]!.setAccessibilitySubrole(.closeButton)
+    other.setAccessibilitySubrole(.secureTextField)
+    // Both look actionable by role alone. The window owns the first one,
+    // and the second must be skipped before reading the child's text.
+    let zoom = gardenPanel.standardWindowButton(.zoomButton)!
+    zoom.setAccessibilityLabel("Window toggle")
+    zoom.setAccessibilitySubrole(.unknown)
+    let group=NSView(frame:NSRect(x:24,y:40,width:230,height:60))
+    group.setAccessibilityElement(true)
+    group.setAccessibilityRole(.group)
+    group.setAccessibilityProtectedContent(true)
+    let draft=NSTextField(frame:NSRect(x:4,y:4,width:200,height:30))
+    draft.setAccessibilityLabel("Protected draft")
+    draft.setAccessibilitySubrole(.unknown)
+    group.addSubview(draft)
+    group.setAccessibilityChildren([draft])
+    view.addSubview(group)
+}
+#endif
 #if NAVIGATION_PROOF
 if scenario=="field" { caption.stringValue = "Spring" }
 if scenario=="scroll" {
@@ -329,6 +443,13 @@ DispatchQueue.global().async {
                 guard count==1 else {Log.stop("wrong-count")}
                 switch scenario {
                 case "edit": caption.stringValue="Already edited"
+                #if SDK_DESKTOP_PROOF
+                case "filter-rollback": ResultScene.updateRows(regionRows)
+                case "subrole-change":
+                    // Same object, label, identifier and frame. Only the AX subrole changes.
+                    commands["Guides"]!.setAccessibilitySubrole(.unknown)
+                case "late-alias": other.setAccessibilityLabel("图注")
+                #endif
                 case "replace":
                     guard let b=commands["Guides"] else {Log.stop("missing")}
                     b.removeFromSuperview()

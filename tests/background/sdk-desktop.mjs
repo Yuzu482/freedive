@@ -13,7 +13,9 @@ import {readFileSync, readdirSync} from 'node:fs'
 
 const host = process.argv.length === 4 && process.argv[3] === '--host'
 const gui = process.argv.length === 4 && process.argv[3] === '--gui'
-if (process.platform !== 'darwin' || (!host && !gui && process.argv.length !== 3) || process.argv[2] !== '--isolated') {
+const p6 = process.argv.length === 4 && process.argv[3] === '--p6'
+const p7 = process.argv.length === 4 && process.argv[3] === '--p7'
+if (process.platform !== 'darwin' || (!host && !gui && !p6 && !p7 && process.argv.length !== 3) || process.argv[2] !== '--isolated') {
   throw Error('Requires macOS and --isolated')
 }
 const here = import.meta.dirname
@@ -22,13 +24,23 @@ const executable = join(dir,'FreediveDriver')
 const bundle = join(dir,'Meadow.app','Contents')
 const fixture = join(bundle,'MacOS','Meadow')
 const apply = {action:'press',label:'Outline',expect:{label:'Outline active',checked:true}}
+const sidebar = {action:'press',label:'Outline',result:{role:'text',label:'Sidebar',test:'equals',value:'Expanded'}}
 const guides = {action:'press',label:'Guides',expect:{label:'Guides active',checked:true}}
 const review = {action:'check',label:'Reviewed',checked:true}
 const fill = {action:'fill',label:'Caption',value:'Blue 海'}
+const filter = {...fill,result:{role:'list',label:'Results',test:'filter',value:fill.value}}
+const selectRow = {action:'press',label:'Outline',result:{role:'table',label:'Results',test:'selected',value:fill.value}}
+const filters = ['filter-hit','filter-silent','filter-wrong','filter-rollback']
+const privateData = /Garden|Outline|Reviewed|Caption|Blue|Green|Guides|Sidebar|Collapsed|Expanded|Results/
 // The host receives only these instructions. The expected actions below
 // belong to the fixture's approval boundary and independent assertions.
 const instructions = {
+  ...Object.fromEntries(filters.map(key => [key,'Filter Results by "Blue 海" in Caption, then check Reviewed'])),
+  selection:'Click Outline and verify Results selected "Blue 海", then check Reviewed',
+  sidebar:'点击「Outline」并核验「Sidebar」等于“Expanded”，然后勾选 Reviewed，然后在 Caption 中输入“Blue 海”',
   complete:'先点击 Outline，再勾选 Reviewed，然后在 Caption 中输入“Blue 海”',
+  subroles:'Click Outline, then check Reviewed, then type "Blue 海" into Caption',
+  'subrole-change':'Click Outline then click Guides',
   dual:'Click Outline, then check Reviewed, then type "Blue 海" into Caption',
   denied:'点一下「Outline」按钮',
   stop:'先点击 Outline，然后勾选 Reviewed',
@@ -37,6 +49,15 @@ const instructions = {
   replace:'点击 Outline，然后点击 Guides',
   edit:'点击 Outline，再在 Caption 里输入“Blue 海”',
   intrude:'Click Outline then click Guides',
+}
+const invalidateDuringReview = ['replace','edit','intrude','subrole-change','filter-rollback']
+
+class SessionBlocked extends Error {}
+function checkSession() {
+  const {state,trusted,displayAsleep} = JSON.parse(execFileSync(executable,['--check-session']))
+  if (state !== 'available' || trusted !== true) {
+    throw new SessionBlocked('session=' + state + ' AX=' + trusted + ' displayAsleep=' + displayAsleep)
+  }
 }
 
 function build() {
@@ -56,8 +77,6 @@ function build() {
   copyFileSync(join(here,'mixed_ax/Meadow.swift'),main)
   execFileSync('/usr/bin/swiftc',['-swift-version','6','-j','1','-D','RESIDENT_PROOF','-D','SDK_DESKTOP_PROOF',
     main,join(here,'resident/ChildGuard.swift'),'-o',fixture],{stdio:'inherit'})
-  assert.equal(JSON.parse(execFileSync(executable,['--check-access'])).trusted,true,
-    'Accessibility unavailable. No prompt and no application launched.')
 }
 
 // Replace only the UI in this opt-in test. The shipped JSONL coordinator,
@@ -111,17 +130,20 @@ async function graphical(child, name, actions, expect) {
         if (e.kind === 'action') {
           const action = actions[e.step-1]
           assert.ok(action)
-          const expected = action.action === 'press' ? '点击「'+action.label+'」，核验「'+action.expect.label+'」已勾选' :
+          const expected = action === sidebar ? '点击「Outline」，核验文本「Sidebar」等于 "Expanded"' :
+            action === filter ? '在「Caption」中输入 "Blue 海"，核验列表「Results」已按输入值筛选' :
+            action === selectRow ? '点击「Outline」，核验表格「Results」已选中 "Blue 海"' :
+            action.action === 'press' ? '点击「'+action.label+'」，核验「'+action.expect.label+'」已勾选' :
             action.action === 'fill' ? '在「Caption」中输入 "Blue 海"' : '勾选「Reviewed」'
           // The driver chooses a fresh, private numeric token for the sole window.
           assert.equal(e.detail.replace(/\[[1-9]\d*\]/u,'[window]'),expected+'\nPID '+pid+' · "Garden" [window]')
-          if (e.step === 2 && ['replace','edit','intrude'].includes(name)) {
+          if (e.step === 2 && invalidateDuringReview.includes(name)) {
             await expect('invalidated','invalidate')
             changed = true
           }
         } else {
           assert.equal(e.kind,'done')
-          assert.equal(name,'complete')
+          assert.ok(['complete','subroles','sidebar','filter-hit','selection'].includes(name))
         }
         assert.ok(child.exitCode === null && child.signalCode === null && !child.killed)
         // A delayed click after Stop may still be in the same input pipe.
@@ -137,7 +159,7 @@ async function graphical(child, name, actions, expect) {
     const files = readdirSync(folder)
     assert.equal(files.length,1)
     const saved = readFileSync(join(folder,files[0]),'utf8')
-    assert.doesNotMatch(saved,/Garden|Outline|Reviewed|Caption|Blue|Guides/)
+    assert.doesNotMatch(saved,privateData)
     const rows = saved.trim().split('\n').map(line => JSON.parse(line))
     assert.equal(rows[0].phase,'catalog-allowed')
     assert.equal(rows.at(-1).phase,'closed')
@@ -150,14 +172,16 @@ async function graphical(child, name, actions, expect) {
   }
 }
 
-async function scenario(name, actions, expectedWrites, expectedVerified) {
+async function scenario(name, actions, expectedWrites, expectedVerified, experiment) {
+  checkSession()
   const child = spawn(fixture,['mixed',name],{stdio:['pipe','pipe','inherit'],timeout:18000,
     env:{FREEDIVE_OWN_TEST_CHILD:'background-only',TMPDIR:tmpdir(),LANG:'en_US.UTF-8'}})
   const exited = once(child,'exit')
   const lines = createInterface({input:child.stdout})[Symbol.asyncIterator]()
   const changes = []
   const events = [], questions = []
-  const file = gui ? undefined : journal(join(dir,'audit'))
+  const file = gui || experiment ? undefined : journal(join(dir,'audit'))
+  const callbacks = []
   let session, kernel
   async function expect(kind, command) {
     if (command) child.stdin.write(command + '\n')
@@ -166,7 +190,7 @@ async function scenario(name, actions, expectedWrites, expectedVerified) {
       assert.ok(!done,'Test child ended before ' + kind)
       const record = JSON.parse(value)
       assert.equal(record.safe,true,record.reason)
-      if (record.kind === 'change') { changes.push(record.label); continue }
+      if (record.kind === 'change') { changes.push(record.label); callbacks.push(record); continue }
       assert.equal(record.kind,kind)
       return record
     }
@@ -179,6 +203,31 @@ async function scenario(name, actions, expectedWrites, expectedVerified) {
     assert.equal(ready.layout,'mixed')
     const alive = () => child.exitCode === null && child.signalCode === null && !child.killed
     assert.ok(alive())
+    // Prove a real positive window before interpreting any empty catalog
+    // (e.g. the dialog exclusion) or allowing the first scripted write.
+    if (name === 'probe') {
+      session = await openDesktop({pid:child.pid,executable})
+      assert.equal(session.windows.length,1,'Positive AX window probe failed')
+      const [{window,title}] = session.windows
+      assert.equal(title,'Garden')
+      const tree = await session.inspect(window,t=>alive() && t.pid===child.pid && t.window===window && t.title===title)
+      assert.equal(tree.panel,false)
+      assert.ok(tree.controls.some(c=>c.label==='Caption' && c.role==='text' && c.empty))
+      await session.close()
+      assert.equal((await expect('closed','close')).actions,0)
+      assert.deepEqual(await exited,[0,null])
+      console.log('positive AX window and control probe OK, no actions')
+      return
+    }
+    if (experiment) {
+      const {exercise} = p7 ? await import('./p7-goals.mjs') : await import('./p6-lookahead.mjs')
+      await exercise({...experiment,name,executable,child,expect,alive,callbacks,
+        goal:['denied','deny-next','stop'].includes(name)?instructions.complete:instructions[name],
+        file:journal(join(dir,'audit'))})
+      await expect('closed','close')
+      assert.deepEqual(await exited,[0,null])
+      return
+    }
     const flow = gui ? await graphical(child,name,actions,expect) : undefined
     if (flow) {
       events.push(...flow.events)
@@ -209,11 +258,42 @@ async function scenario(name, actions, expectedWrites, expectedVerified) {
       for (const label of ['Outline','Outline active','Guides','Guides active','Caption','Reviewed']) {
         assert.ok(relevant.includes(label),'Missing '+label+' in synthetic view '+JSON.stringify(tree.controls))
       }
+      if (name === 'subroles') {
+        const excluded = ['Outline Copy','Review','Caption Copy','Window toggle','Protected draft']
+        assert.deepEqual(relevant.filter(label => excluded.includes(label)),[])
+        const projection = await session.inspectRegions(window,authorize)
+        assert.doesNotMatch(JSON.stringify(projection),/Protected draft|Caption Copy/)
+      }
+      if (name === 'sidebar') {
+        const projection = await session.inspectRegions(window,authorize)
+        const row = projection.regions.find(r => r.label === 'Sidebar')
+        assert.deepEqual(row,{role:'text',label:'Sidebar',complete:true,count:1})
+        assert.doesNotMatch(JSON.stringify(projection),/Collapsed|Expanded/)
+        assert.ok(!relevant.includes('Sidebar'))
+      }
+      if (filters.includes(name) || name === 'selection') {
+        const projection = await session.inspectRegions(window,authorize)
+        const rows = projection.regions.filter(r=>r.label==='Results')
+        assert.equal(rows.length,1)
+        const [row] = rows
+        assert.equal(row.role,name === 'selection' ? 'table' : 'list')
+        assert.equal(row.complete,true)
+        assert.equal(row.count,2)
+        if (name === 'selection') assert.equal(row.selectedCount,1)
+        assert.doesNotMatch(JSON.stringify(projection),/Blue|Green|"ref"|"items"/)
+        assert.ok(!relevant.includes('Results'))
+      }
       const options = {
         session,window,authorize,timeoutMs:10000,
         async approve(q,signal) {
           questions.push(q.kind)
-          if (q.kind === 'action' && q.step === 2 && ['replace','edit','intrude'].includes(name)) {
+          if (q.kind === 'action' && (filters.includes(name) || name === 'selection')) {
+            const detail = q.step === 2 ? 'Check Reviewed' : name === 'selection'
+              ? 'Press Outline → table "Results" selected "Blue 海"'
+              : 'Fill Caption ← "Blue 海" → list "Results" filtered by input'
+            assert.equal(q.detail,'PID '+child.pid+' · "Garden" ['+window+'] · '+detail)
+          }
+          if (q.kind === 'action' && q.step === 2 && invalidateDuringReview.includes(name)) {
             await expect('invalidated','invalidate')
             changed = true
           }
@@ -226,7 +306,7 @@ async function scenario(name, actions, expectedWrites, expectedVerified) {
         audit:event => { file.append(event); events.push(event) },
       }
       const select = async view => {
-        assert.doesNotMatch(JSON.stringify(view),/Blue|Garden|Caption Copy/)
+        assert.doesNotMatch(JSON.stringify(view),/Blue|Garden|Caption Copy|Sidebar|Collapsed|Expanded/)
         selections++
         return view.choices.length ? '1:1' : 'done'
       }
@@ -257,13 +337,30 @@ async function scenario(name, actions, expectedWrites, expectedVerified) {
     assert.equal(events.at(-1).status,outcome.status)
     if (file) {
       const saved = readFileSync(file.path,'utf8')
-      assert.doesNotMatch(saved,/Garden|Outline|Reviewed|Caption|Blue|Guides/)
+      assert.doesNotMatch(saved,privateData)
       assert.deepEqual(saved.trim().split('\n').map(row => JSON.parse(row).phase),events.map(e => e.phase))
     }
     assert.equal(selections,name === 'dual' ? 8 : 0)
     assert.equal(actual.actions,changes.length)
-    const positive = name === 'complete' || name === 'dual'
-    if (positive) {
+    const positive = name === 'complete' || name === 'dual' || name === 'subroles' || name === 'sidebar'
+    if (name === 'sidebar') {
+      assert.equal(actual.sidebar,'Expanded')
+      assert.equal(events.find(e=>e.phase==='verified')?.verdict,'success')
+    }
+    if (filters.includes(name) || name === 'selection') {
+      const table = name === 'selection'
+      const ok = table || name === 'filter-hit'
+      const reverted = name === 'filter-rollback'
+      assert.equal(outcome.status,ok ? 'done' : reverted ? 'stale' : 'unverified')
+      assert.equal(changed,reverted)
+      assert.deepEqual(questions,ok ? ['action','action','done'] : reverted ? ['action','action'] : ['action'])
+      assert.deepEqual(actual.members,name === 'filter-hit' ? [0] : name === 'filter-wrong' ? [1] : [0,1])
+      if (table) assert.deepEqual(actual.selection,[0])
+      assert.deepEqual(changes,[table ? 'Outline' : 'Caption',...(ok ? ['Reviewed'] : [])])
+      assert.deepEqual(actual.states,table ? ['Outline active','Reviewed'] : ok ? ['Reviewed'] : [])
+      if (ok || reverted) assert.equal(events.find(e=>e.phase==='verified')?.verdict,'success')
+      else assert.equal(events.at(-1).verdict,'partial')
+    } else if (positive) {
       assert.equal(outcome.status,'done')
       assert.deepEqual(questions,['action','action','action','done'])
       assert.deepEqual(actual.states,['Outline active','Reviewed'])
@@ -285,7 +382,7 @@ async function scenario(name, actions, expectedWrites, expectedVerified) {
       assert.deepEqual(changes,name === 'denied' ? [] :
         [name === 'noeffect' ? 'Guides' : name === 'wrong-text' ? 'Caption' : 'Outline'])
     }
-    assert.equal(actual.text,positive ? fill.value :
+    assert.equal(actual.text,positive || filters.includes(name) ? fill.value :
       name === 'wrong-text' ? fill.value+'!' : name === 'edit' ? 'Already edited' : '')
     assert.equal(actual.sheet,name === 'intrude' ? 'Unexpected' : '')
     await kernel?.close()
@@ -300,10 +397,17 @@ async function scenario(name, actions, expectedWrites, expectedVerified) {
     await exited
   }
 }
-try {
-  build()
+async function previousScenarios() {
   await scenario('dialog',[],0,0)
   await scenario('complete',[apply,review,fill],3,3)
+  await scenario('sidebar',[sidebar,review,fill],3,3)
+  await scenario('filter-hit',[filter,review],2,2)
+  await scenario('filter-silent',[filter,review],1,0)
+  await scenario('filter-wrong',[filter,review],1,0)
+  await scenario('filter-rollback',[filter,review],1,1)
+  await scenario('selection',[selectRow,review],2,2)
+  await scenario('subroles',[apply,review,fill],3,3)
+  await scenario('subrole-change',[apply,guides],1,1)
   if (host) await scenario('dual',[apply,review,fill],3,3)
   if (gui) await scenario('stop',[apply,review],1,1)
   await scenario('denied',[apply],0,0)
@@ -312,4 +416,29 @@ try {
   await scenario('replace',[apply,guides],1,1)
   await scenario('edit',[apply,fill],1,1)
   await scenario('intrude',[apply,guides],1,1)
+}
+try {
+  build()
+  await scenario('probe',[],0,0)
+  if (p7) {
+    const {cases}=await import('./p7-goals.mjs')
+    for (const entry of ['sdk','gui']) {
+      for (const [name,row] of Object.entries(cases)) {
+        // Counterbalance the two phrasings in fresh processes.
+        const forms = row.literal ? (entry==='sdk' ? [true,false] : [false,true]) : [false]
+        for (const literal of forms) await scenario(name,null,null,null,{entry,literal})
+      }
+    }
+  } else if (p6) {
+    for (const entry of ['sdk','gui']) {
+      for (const mode of entry==='sdk'?['off','serial','overlap']:['off','overlap','serial'])
+        await scenario('complete',null,null,null,{entry,mode})
+      for (const name of ['denied','deny-next','stop','edit','replace','intrude'])
+        await scenario(name,null,null,null,{entry,mode:'overlap'})
+    }
+  } else await previousScenarios()
+} catch (error) {
+  if (!(error instanceof SessionBlocked)) throw error
+  console.error('BLOCKED before launching the next test child. '+error.message)
+  process.exitCode = 2
 } finally { rmSync(dir,{recursive:true,force:true}) }

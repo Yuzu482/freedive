@@ -206,6 +206,13 @@ static class DeskStyle {
  </DockPanel>
  <StackPanel x:Name='Models' Margin='2,0,0,4'>
   <StackPanel x:Name='Slots'/>
+  <DockPanel Margin='0,5,0,0'>
+   <TextBlock Width='66' Foreground='#ADDAFF' VerticalAlignment='Center' Text='后续规划'/>
+   <ComboBox x:Name='Planning' Width='132' AutomationProperties.Name='后续规划'
+     ToolTip='需先配置执行模型。串行会等候下一步建议，并行允许在等待建议时执行已获准的当前操作。'/>
+   <TextBlock Foreground='#C9D7EF' FontSize='12' Margin='10,0,0,0' VerticalAlignment='Center' TextWrapping='Wrap'
+     Text='开启会增加执行模型请求，操作仍逐步审批。'/>
+  </DockPanel>
   <DockPanel Margin='0,4,0,0'>
    <Button DockPanel.Dock='Right' x:Name='ClearModels' Foreground='#ADDAFF' Content='清除设置'/>
    <TextBlock Foreground='#C9D7EF' FontSize='12' VerticalAlignment='Center' TextWrapping='Wrap'
@@ -226,6 +233,8 @@ static class DeskStyle {
   <Button DockPanel.Dock='Right' x:Name='Allow' Content='允许这一次' MinWidth='112' Style='{StaticResource Action}'/>
   <Button DockPanel.Dock='Right' x:Name='Deny' Content='拒绝' MinWidth='67' Margin='0,0,10,0'
    Background='#1CFFFFFF' BorderBrush='#597794B8' Foreground='#F9FCFF'/>
+  <Button DockPanel.Dock='Right' x:Name='Correct' Content='拒绝并纠正' MinWidth='106' Margin='0,0,10,0'
+   ToolTip='拒绝本次操作并撤回这条顺序建议' Background='#1CFFFFFF' BorderBrush='#597794B8' Foreground='#F9FCFF'/>
   <Border/>
  </DockPanel>
  <TextBlock x:Name='Shortcut' Margin='2,7,0,0' FontSize='11.5' Foreground='#ABBFDE' TextWrapping='Wrap'/>

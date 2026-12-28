@@ -16,7 +16,9 @@ export type LoopOptions<A> = Readonly<{
   propose:(history:readonly string[],signal:AbortSignal)=>Promise<LoopProposal<A>>
   /** The executor owns approval and readback. Recheck current immediately
    * before dispatch, including after any asynchronous approval. */
-  execute:(action:A,current:()=>boolean,signal:AbortSignal)=>Promise<{verified:boolean,message?:string}>
+  execute:(action:A,current:()=>boolean,signal:AbortSignal)=>Promise<{verified:boolean,message?:string,
+    /** Only for a retired proposal before dispatch. Never retry an unknown write. */
+    reobserveBeforeDispatch?:true}>
   confirmDone:(current:()=>boolean,signal:AbortSignal)=>Promise<boolean>
 }>
 
@@ -32,6 +34,7 @@ export type LoopResult = Readonly<{
 export async function runLoop<A>({signal,limit,single,propose,execute,confirmDone}:LoopOptions<A>):Promise<LoopResult>{
   if(!Number.isSafeInteger(limit)||limit<0||limit>10)throw new RangeError('invalid-loop-limit')
   const seen=new Set<string>()
+  let reobserved=false
   let history:readonly string[]=Object.freeze([])
   const finish=(reason:LoopResult['reason'],message?:string):LoopResult=>
     Object.freeze({ok:reason==='done',reason,history,...(message===undefined?{}:{message})})
@@ -61,6 +64,10 @@ export async function runLoop<A>({signal,limit,single,propose,execute,confirmDon
       if(seen.has(key))return finish('duplicate')
       if(history.length>=limit)return finish('limit')
       const result=await execute(action,current,signal)
+      if(result?.verified===false && result.reobserveBeforeDispatch===true && !reobserved && !single && current()){
+        reobserved=true
+        continue
+      }
       // A write can legitimately change the observed revision. Only its
       // independent verification can establish progress, even during stop.
       if(result?.verified!==true)return finish(signal.aborted?'cancelled':'unverified',result?.message)

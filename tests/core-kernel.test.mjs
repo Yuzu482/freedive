@@ -42,6 +42,76 @@ function fixture(options={},edits={}){
   return {kernel,state,port,events,questions,writes,views}
 }
 
+test('a queue can withdraw only its own unsent attempt, never an ambiguous driver error',async()=>{
+  let previous
+  const f=fixture({},{
+    async dispatch(op,signal,withdraw){
+      await Promise.resolve()
+      if(previous)previous()
+      previous=withdraw
+      withdraw()
+    },
+    allowReplan(){assert.fail('there is no retry after release')},
+  })
+  const first=await f.kernel.submit('expires before the send')
+  assert.deepEqual([first.status,first.dispatched,first.receipts,first.verified],['stale',0,0,0])
+  assert.equal(f.events.at(-1).dispatched,0)
+  const second=await f.kernel.submit('stale callback from another attempt')
+  assert.deepEqual([second.status,second.dispatched,second.receipts,second.verified],['unverified',1,0,0])
+  assert.equal(f.events.at(-1).dispatched,1)
+  assert.equal(f.questions.length,2)
+  assert.notEqual(f.questions[0].id,f.questions[1].id)
+  await f.kernel.close()
+})
+
+test('a retired preflight needs a newer view and cannot spend another replan',async()=>{
+  for (const mode of ['same','changed','again','exception']) {
+    const f=fixture()
+    const observe=f.port.observe
+    let checks=0,asked=0
+    f.port.observe=async()=>{
+      if (checks && mode!=='same') f.state.revision++
+      return observe()
+    }
+    f.port.revalidate=async()=>{
+      checks++
+      if (mode==='exception') throw Error('offline')
+      return checks===2 && mode==='changed'
+    }
+    f.port.allowReplan=()=>{asked++;return true}
+    const result=await f.kernel.submit('one operation')
+    assert.equal(result.status,mode==='changed'?'done':'stale',mode)
+    assert.equal(asked,mode==='exception'?0:1)
+    assert.equal(f.events.filter(e=>e.phase==='replanned').length,asked)
+    assert.equal(checks,mode==='same'||mode==='exception'?1:2)
+    assert.equal(result.dispatched,mode==='changed'?1:0)
+    assert.equal(new Set(f.questions.map(q=>q.id)).size,f.questions.length)
+    assert.ok(!f.events.some(e=>e.id===f.questions[0].id&&e.phase==='released'))
+    if(mode==='changed') {
+      assert.equal(f.writes[0].id,f.questions[1].id)
+      assert.deepEqual(f.questions.at(-1).history,['Open'])
+    }
+    await f.kernel.close()
+  }
+})
+
+test('a replan hook is not a recovery for denial, disagreement, uncertain delivery or failed readback',async()=>{
+  for(const mode of ['denied','disagreement','delivery','readback']){
+    let called=false
+    const f=fixture(mode==='denied'?{approve:async q=>({id:q.id,outcome:'rejected'})}:
+      mode==='disagreement'?{planner:async()=>'done'}:{})
+    f.port.allowReplan=()=>{called=true;return true}
+    if(mode==='delivery') f.port.dispatch=async()=>{throw Error('lost')}
+    if(mode==='readback') f.port.readback=async()=>{throw Error('lost')}
+    const result=await f.kernel.submit('one operation')
+    assert.notEqual(result.status,'done')
+    assert.equal(called,false)
+    assert.equal(f.events.filter(e=>e.phase==='replanned').length,0)
+    assert.equal(result.dispatched,mode==='delivery'||mode==='readback'?1:0)
+    await f.kernel.close()
+  }
+})
+
 test('the public core runs a changing surface with a streaming model and no DSH',async()=>{
   const requests=[]
   const model=textModel(async function*(prompt){

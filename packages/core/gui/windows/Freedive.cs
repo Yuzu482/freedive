@@ -31,7 +31,10 @@ sealed class Host : IDisposable {
         public string title { get; set; }
         public bool practice { get; set; }
         public string goal { get; set; }
+        public string continuation { get; set; }
+        public string nextGoal { get; set; }
         public string kind { get; set; }
+        public bool canCorrect { get; set; }
         public string id { get; set; }
         public string detail { get; set; }
         public int step { get; set; }
@@ -229,8 +232,8 @@ sealed class AppItem {
     [DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out int pid);
     internal readonly int Pid;
     readonly string name;
-    readonly DateTime started;
-    internal AppItem(int pid,string text,DateTime start){Pid=pid;name=text;started=start;}
+    internal readonly DateTime Started;
+    internal AppItem(int pid,string text,DateTime start){Pid=pid;name=text;Started=start;}
     public override string ToString(){return name+"   ·   PID "+Pid;}
     static AppItem Resolve(int pid){
         try {
@@ -241,7 +244,7 @@ sealed class AppItem {
     }
     internal bool Current(){
         var fresh=Resolve(Pid);
-        return fresh!=null&&name==fresh.name&&started==fresh.started;
+        return fresh!=null&&name==fresh.name&&Started==fresh.Started;
     }
     internal static List<AppItem> Discover(){
         var apps=new List<AppItem>();
@@ -270,9 +273,9 @@ sealed class PanelWindow : Window {
     readonly Action<object> send;
     readonly Glass surface=new Glass();
     readonly StackPanel face=DeskStyle.Create();
-    readonly ComboBox apps,windows;
+    readonly ComboBox apps,windows,planning;
     readonly TextBox goal;
-    readonly Button run,allow,deny,stop;
+    readonly Button run,allow,deny,correct,stop;
     readonly ModelSlot model,reviewer;
     readonly HashSet<string> questions=new HashSet<string>();
     HwndSource source;
@@ -281,6 +284,8 @@ sealed class PanelWindow : Window {
     Host.Event target,approval;
     AppItem requested;
     string requestedWindow,detail="正在连接本地宿主…";
+    string continuation;
+    bool continuationPractice,joining;
     bool practice,editing,registered,closing,transparent,motion;
 
     T Find<T>(string name) where T:FrameworkElement{return (T)face.FindName(name);}
@@ -291,7 +296,9 @@ sealed class PanelWindow : Window {
     Button Control(string name){return Find<Button>(name);}
     AppItem Selected {get{return apps.SelectedItem as AppItem;}}
     bool Working {get{return phase==Phase.Running||phase==Phase.Listing||phase==Phase.Binding;}}
+    bool CanCorrect {get{return phase==Phase.Running&&approval!=null&&approval.kind=="action"&&approval.canCorrect;}}
     bool Ready {get{return phase==Phase.Ready&&target!=null;}}
+    bool PendingStage {get{return phase==Phase.Pick&&(continuation!=null||joining);}}
 
     internal PanelWindow(Action<object> output,bool backdrop){
         send=output;
@@ -313,8 +320,18 @@ sealed class PanelWindow : Window {
         windows=Find<ComboBox>("Windows");
         goal=Find<TextBox>("Goal");
         run=Control("Run");stop=Control("Stop");allow=Control("Allow");deny=Control("Deny");
-        model=new ModelSlot(Find<StackPanel>("Slots"),"执行","本地解析",Routes);
+        correct=Control("Correct");
+        planning=Find<ComboBox>("Planning");
+        planning.ItemsSource=new[]{"关闭","串行对照","并行（实验）"};
+        planning.SelectedIndex=0;
+        planning.IsEnabled=false;
+        model=new ModelSlot(Find<StackPanel>("Slots"),"执行","本地解析",delegate {
+            planning.SelectedIndex=0;
+            planning.IsEnabled=model.Active;
+            Routes();
+        });
         reviewer=new ModelSlot(Find<StackPanel>("Slots"),"复核","不启用",Routes);
+        planning.SelectionChanged+=delegate {Routes();};
         apps.Items.Add("选择应用");
         apps.SelectedIndex=0;
         apps.DropDownOpened+=delegate {if(apps.Items.Count<2)Discover();};
@@ -342,6 +359,10 @@ sealed class PanelWindow : Window {
             if(e.ClickCount>1)e.Handled=true;
         };
         deny.Click+=delegate {Decide(false);};
+        correct.Click+=delegate {Decide(false,true);};
+        correct.PreviewMouseDown+=delegate(object sender,MouseButtonEventArgs e){
+            if(e.ClickCount>1)e.Handled=true;
+        };
         goal.TextChanged+=delegate {Input();};
         goal.KeyDown+=delegate(object sender,KeyEventArgs e){
             if(e.Key==Key.Enter&&!e.IsRepeat){e.Handled=true;Submit();}
@@ -366,7 +387,7 @@ sealed class PanelWindow : Window {
         };
         Activated+=delegate {Paint();};
         Deactivated+=delegate {Paint();};
-        IsVisibleChanged+=delegate {Paint();};
+        IsVisibleChanged+=delegate {if(!IsVisible&&PendingStage)Release();Paint();};
         StateChanged+=delegate {if(WindowState==WindowState.Minimized)Release();Paint();};
         SizeChanged+=delegate {if(!AllowsTransparency&&source!=null)Glass.Round(source);};
         Closing+=delegate {
@@ -429,7 +450,7 @@ sealed class PanelWindow : Window {
             if(item.Pid==pid)index=added;
         }
         apps.SelectedIndex=index;
-        if(phase==Phase.Pick){
+        if(phase==Phase.Pick&&!PendingStage){
             detail=apps.Items.Count>1?StartHint:"没有可用应用。请打开一个普通窗口后刷新。";
             Render();
         }
@@ -442,11 +463,13 @@ sealed class PanelWindow : Window {
     }
     void DismissQuestion(){
         approval=null;
-        allow.IsEnabled=deny.IsEnabled=false;
+        allow.IsEnabled=deny.IsEnabled=correct.IsEnabled=false;
         if(allow.IsMouseCaptured)allow.ReleaseMouseCapture();
         if(deny.IsMouseCaptured)deny.ReleaseMouseCapture();
+        if(correct.IsMouseCaptured)correct.ReleaseMouseCapture();
     }
     void Reset(){
+        continuation=null;continuationPractice=joining=false;
         DismissQuestion();ClearCatalog();
         target=null;practice=editing=false;
         goal.Clear();goal.IsUndoEnabled=false;goal.IsUndoEnabled=true;
@@ -460,26 +483,40 @@ sealed class PanelWindow : Window {
         Send(new {type="release"});
     }
     void Stop(){
+        if(PendingStage){Release();return;}
         if(!Working)return;
         if(phase!=Phase.Running){Release();return;}
         DismissQuestion();
         phase=Phase.Stopping;detail="正在停止，请核对已派发的操作。";Render();
         Send(new {type="stop"});
     }
+    // The opaque token carries progress only. It is consumed on the next
+    // catalog request, never attached to a bind, decision or submit.
+    string TakeContinuation(bool simulated){
+        string token=continuationPractice==simulated?continuation:null;
+        continuation=null;continuationPractice=false;
+        joining=token!=null;
+        return token;
+    }
     void Practice(){
         if(phase!=Phase.Pick)return;
         ClearCatalog();
+        string token=TakeContinuation(true);
         editing=false;practice=true;phase=Phase.Binding;
         detail="正在准备离线练习…";Render();
-        Send(new {type="practice"});
+        if(token==null)Send(new {type="practice"});
+        else Send(new {type="practice",continuation=token});
     }
     void ListWindows(){
         if(phase!=Phase.Pick||Selected==null)return;
         if(!Selected.Current()){Discover();detail="应用已重启或退出，请重新选择。";Render();return;}
         ClearCatalog();
+        string token=TakeContinuation(false);
         requested=Selected;practice=false;phase=Phase.Listing;
         detail="正在读取所选应用的窗口标题…";Render();
-        Send(new {type="list",pid=requested.Pid});
+        string instance=requested.Started.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if(token==null)Send(new {type="list",pid=requested.Pid,instance=instance});
+        else Send(new {type="list",pid=requested.Pid,continuation=token,instance=instance});
     }
     void Bind(){
         int index=windows.SelectedIndex-1;
@@ -493,22 +530,32 @@ sealed class PanelWindow : Window {
     void Submit(){
         if(!Ready||String.IsNullOrWhiteSpace(goal.Text))return;
         object executor=null,check=null;
-        if(!practice){
+        string input=goal.Text.Trim();
+        bool local=input.StartsWith(":",StringComparison.Ordinal);
+        if(!practice&&!local){
             try {executor=model.Configuration();check=reviewer.Configuration();}
             catch(ArgumentException e){editing=true;detail=e.Message;Render();return;}
         }
         questions.Clear();
         editing=false;
-        phase=Phase.Running;detail="正在准备任务…";Render();
-        Send(new {type="submit",goal=goal.Text.Trim(),model=executor,reviewer=check});
+        phase=Phase.Running;detail=local?"正在处理本地命令…":"正在准备任务…";
+        if(local)goal.Text="";
+        Render();
+        if(local)Send(new {type="submit",goal=input});
+        else if(executor!=null&&planning.SelectedIndex>0)
+            Send(new {type="submit",goal=input,model=executor,reviewer=check,
+                lookahead=planning.SelectedIndex==2?"overlap":"serial"});
+        else Send(new {type="submit",goal=input,model=executor,reviewer=check});
     }
-    void Decide(bool yes){
+    void Decide(bool yes,bool correction=false){
         if(phase!=Phase.Running||approval==null||!allow.IsEnabled)return;
+        if(correction&&(yes||!CanCorrect||!correct.IsEnabled))return;
         string id=approval.id;
         DismissQuestion();
         detail=yes?"正在核对本次操作…":"已拒绝，正在结束任务…";
         Render();
-        Send(new {type="decision",id=id,allow=yes});
+        if(correction)Send(new {type="decision",id=id,allow=false,correction="order"});
+        else Send(new {type="decision",id=id,allow=yes});
     }
     internal void Disconnected(){
         if(closing)return;
@@ -549,16 +596,36 @@ sealed class PanelWindow : Window {
             if(!practice&&(requested==null||requested!=Selected||item.pid!=requested.Pid||
                 item.window!=requestedWindow||catalog==null||windows.SelectedIndex<1||
                 item.title!=catalog[windows.SelectedIndex-1].title||!requested.Current())){Release();return;}
+            if(item.nextGoal!=null&&(!joining||String.IsNullOrWhiteSpace(item.nextGoal))){Release();return;}
+            joining=false;
             target=item;
             ClearCatalog();phase=Phase.Ready;
-            goal.Text=practice?item.goal??"":"";
-            detail=practice?"仅操作练习控件，不访问桌面或模型。可直接试用上面的指令。":
+            goal.Text=item.nextGoal??(practice?item.goal??"":"");
+            detail=item.nextGoal!=null?(item.message??"请核对下一段目标，确认后手动提交。"):
+                practice?"仅操作练习控件，不访问桌面或模型。可直接试用上面的指令。":
                 "已授权读取此窗口，每次写入都需单独确认。";
+            if(item.nextGoal==null)detail+=" 输入 :memory on 启用顺序建议。";
             break;
         case "released":
             // A replacement catalog first retires its predecessor. Do not let
             // that event erase a selection already waiting for its own reply.
             if(phase==Phase.Listing||(phase==Phase.Binding&&practice))return;
+            if(item.continuation!=null){
+                // Ignore a stale handoff while waiting for the release ACK.
+                if(phase==Phase.Releasing)return;
+                Guid parsed;
+                if(phase!=Phase.Running||target==null||approval!=null||
+                   !Guid.TryParseExact(item.continuation,"D",out parsed)){
+                    Release();return;
+                }
+                bool previousPractice=practice;
+                Reset();
+                continuation=item.continuation;
+                continuationPractice=previousPractice;
+                phase=Phase.Pick;
+                detail=item.message??"上一段已核验。请选择下一段的应用与窗口。";
+                break;
+            }
             phase=Phase.Pick;
             Reset();detail=item.message??StartHint;
             break;
@@ -567,7 +634,7 @@ sealed class PanelWindow : Window {
                 DismissQuestion();phase=Phase.Stopping;
             } else if(item.status=="blocked"||item.status=="error"||item.status=="idle"){
                 DismissQuestion();phase=target==null?Phase.Pick:Phase.Ready;
-                if(target==null){ClearCatalog();practice=false;}
+                if(target==null){ClearCatalog();practice=joining=false;}
             } else if(phase==Phase.Stopping||approval!=null)return;
             detail=item.message;
             break;
@@ -603,12 +670,13 @@ sealed class PanelWindow : Window {
         if(!enabled)return;
         string note=model.Active||reviewer.Active?
             "真实任务会将操作名称与已核验步骤发往所选服务，可能计费。":"不请求模型。";
-        Text("Routes",model.Summary+"    ·    "+reviewer.Summary+"    ·    "+note);
+        string plan=planning.SelectedIndex>0?"    ·    "+planning.SelectedItem:"";
+        Text("Routes",model.Summary+"    ·    "+reviewer.Summary+plan+"    ·    "+note);
     }
     string Status(){
         if(approval!=null)return approval.kind=="action"?"确认第 "+approval.step+" 步操作":"确认任务完成";
         switch(phase){
-        case Phase.Pick:return "Freedive   ·   选择应用与窗口";
+        case Phase.Pick:return PendingStage?"继续任务   ·   选择应用与窗口":"Freedive   ·   选择应用与窗口";
         case Phase.Running:return "执行中   ·   "+target.title;
         case Phase.Stopping:return "正在停止";
         case Phase.Releasing:return "撤销授权";
@@ -617,7 +685,7 @@ sealed class PanelWindow : Window {
         }
     }
     void Render(){
-        bool confirm=approval!=null,canStop=Working;
+        bool confirm=approval!=null,canStop=Working||PendingStage;
         Display("Input",Ready);Display("Run",Ready);Display("Status",!Ready);
         Display("Picker",phase==Phase.Pick);
         Display("WindowRow",catalog!=null&&catalog.Length>0);
@@ -630,8 +698,10 @@ sealed class PanelWindow : Window {
         Display("Models",canConfigure&&editing);
         Display("Actions",canStop);
         Display("Allow",confirm);Display("Deny",confirm);
+        Display("Correct",CanCorrect);correct.IsEnabled=CanCorrect;
         allow.Content=confirm&&approval.kind=="done"?"确认结束":"允许这一次";
         allow.IsEnabled=deny.IsEnabled=confirm;
+        stop.Content=PendingStage?"取消接续":"停止";
         stop.IsEnabled=canStop;
         string label=target==null?"":(practice?"离线练习":"PID "+target.pid)+"   ·   "+target.title;
         Text("Status",Status());
@@ -644,6 +714,84 @@ sealed class PanelWindow : Window {
         Input();Routes();Paint();
     }
 
+    // Exercise a delayed handoff versus cancellation without ever giving
+    // this panel a driver, a pipe, a process list or an actual window.
+    static void TestHandoff(){
+        var commands=new List<Host.Event>();
+        var codec=new JavaScriptSerializer();
+        var probe=new PanelWindow(delegate(object command){
+            commands.Add(codec.Deserialize<Host.Event>(codec.Serialize(command)));
+        },false);
+        var bound=new Host.Event {type="bound",pid=1,window="w1",title="A",practice=true,goal="勾选网格"};
+        probe.Receive(new Host.Event {type="ready"});
+        probe.Practice();
+        probe.Receive(bound);
+        probe.Submit();
+        string token=Guid.NewGuid().ToString("D");
+        probe.Receive(new Host.Event {type="released",continuation=token});
+        if(!probe.PendingStage||!probe.stop.IsEnabled||probe.target!=null||probe.goal.Text!="")
+            throw new InvalidOperationException("handoff-reset");
+        probe.Practice();
+        probe.Receive(new Host.Event {type="bound",pid=2,window="w2",title="B",
+            practice=true,goal="勾选网格",nextGoal="勾选标尺",message="下一段"});
+        if(commands.Count!=3||commands[2].type!="practice"||commands[2].continuation!=token||
+           !probe.Ready||probe.continuation!=null||probe.goal.Text!="勾选标尺"||probe.detail!="下一段")
+            throw new InvalidOperationException("handoff-prefill");
+        probe.Submit();
+        probe.Receive(new Host.Event {type="released",continuation=Guid.NewGuid().ToString("D")});
+        probe.Stop();
+        probe.Receive(new Host.Event {type="released",continuation=token});
+        probe.Receive(new Host.Event {type="released"});
+        probe.Practice();
+        if(commands.Count!=6||commands[4].type!="release"||commands[5].type!="practice"||
+           commands[5].continuation!=null||probe.joining)
+            throw new InvalidOperationException("handoff-replay");
+    }
+
+    // No native process or host. Check the exact payload rather than only
+    // testing the button label, including a late click after withdrawal.
+    static void TestOrderFeedback(){
+        var codec=new JavaScriptSerializer();
+        var sent=new List<Dictionary<string,object>>();
+        var probe=new PanelWindow(delegate(object command){
+            sent.Add(codec.Deserialize<Dictionary<string,object>>(codec.Serialize(command)));
+        },false);
+        probe.Receive(new Host.Event {type="ready"});
+        probe.Practice();
+        probe.Receive(new Host.Event {type="bound",pid=1,window="w1",title="A",practice=true});
+        if(!probe.detail.Contains(":memory on"))throw new InvalidOperationException("memory-hint");
+        foreach(string text in new[]{":memory on",":memory off",":forget",":forget-all"}){
+            probe.goal.Text=text;
+            probe.Submit();
+            var request=sent[sent.Count-1];
+            if(request.Count!=2||(string)request["type"]!="submit"||(string)request["goal"]!=text)
+                throw new InvalidOperationException("memory-input");
+            probe.Receive(new Host.Event {type="state",status="idle",message="已处理"});
+            if(!probe.Ready||probe.goal.Text!=""||probe.Find<TextBlock>("Message").Text!="已处理")
+                throw new InvalidOperationException("memory-idle");
+        }
+        probe.goal.Text="Goals: Check Grid; Check Guides";
+        probe.Submit();
+        sent.Clear();
+        probe.Receive(new Host.Event {type="approval",kind="action",id="old",detail="标尺",canCorrect=true});
+        probe.Receive(new Host.Event {type="withdraw",id="old"});
+        probe.Decide(false,true);
+        probe.Receive(new Host.Event {type="approval",kind="done",id="end",detail="完成",canCorrect=true});
+        probe.Decide(false,true);
+        if(sent.Count!=0||probe.correct.Visibility!=Visibility.Collapsed||probe.correct.IsEnabled)
+            throw new InvalidOperationException("order-stale");
+        probe.Receive(new Host.Event {type="withdraw",id="end"});
+        probe.Receive(new Host.Event {type="approval",kind="action",id="hint",detail="标尺",canCorrect=true});
+        probe.Decide(true,true);
+        if(sent.Count!=0||!probe.correct.IsEnabled||probe.correct.Visibility!=Visibility.Visible)
+            throw new InvalidOperationException("order-control");
+        probe.correct.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        probe.Decide(false,true);
+        if(sent.Count!=1||sent[0].Count!=4||(string)sent[0]["type"]!="decision"||(string)sent[0]["id"]!="hint"||
+           (bool)sent[0]["allow"]||(string)sent[0]["correction"]!="order"||probe.correct.IsEnabled)
+            throw new InvalidOperationException("order-reply");
+    }
+
     // Run the shipped pipe against the in-memory practice fixture. No HWND,
     // hotkey registration, process enumeration, model call or driver command.
     internal static void SelfTest(Host host){
@@ -651,14 +799,17 @@ sealed class PanelWindow : Window {
         var panel=new PanelWindow(delegate(object command){
             var encoded=new JavaScriptSerializer().Serialize(command);
             if(encoded.Contains("\"type\":\"decision\""))decisions++;
-            if(encoded.Contains("offline")||encoded.Contains("fixture"))
+            if(encoded.Contains("offline")||encoded.Contains("fixture")||encoded.Contains("\"lookahead\""))
                 throw new InvalidOperationException("practice-model");
             host.Send(command);
         },false);
         panel.Receive(host.Expect("ready"));
         if(panel.apps.Items.Count!=1)throw new InvalidOperationException("enumeration");
         panel.Control("Configure").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(panel.planning.IsEnabled||panel.planning.SelectedIndex!=0)throw new InvalidOperationException("planning-defaults");
         panel.model.TestIsolation();panel.reviewer.TestIsolation();
+        if(!panel.planning.IsEnabled)throw new InvalidOperationException("planning-disabled");
+        panel.planning.SelectedIndex=2;
         panel.face.Measure(new Size(600,Double.PositiveInfinity));
         panel.Practice();
         panel.Receive(host.Expect("state"));
@@ -689,7 +840,10 @@ sealed class PanelWindow : Window {
         if(panel.phase!=Phase.Pick||panel.approval!=null||panel.target!=null||decisions!=1)
             throw new InvalidOperationException("release");
         panel.Control("ClearModels").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        if(panel.model.Active||panel.reviewer.Active)throw new InvalidOperationException("clear");
+        if(panel.model.Active||panel.reviewer.Active||panel.planning.IsEnabled||panel.planning.SelectedIndex!=0)
+            throw new InvalidOperationException("clear");
+        TestHandoff();
+        TestOrderFeedback();
         host.Send(new {type="quit"});
     }
 

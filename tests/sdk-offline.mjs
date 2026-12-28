@@ -31,7 +31,7 @@ function run(cwd, ...args) {
 
 try {
   mkdirSync(source, {recursive: true})
-  const nativeFiles = ['bridge.d.mts', 'bridge.mjs', 'build.mjs', 'macos/Driver.swift', 'windows/Driver.cs']
+  const nativeFiles = ['bridge.d.mts', 'bridge.mjs', 'build.mjs', 'macos/Driver.swift', 'macos/CanvasSurface.swift', 'macos/ExternalWindow.swift', 'windows/Driver.cs']
   for (const name of ['package.json', 'tsconfig.json', 'tsconfig.models.json', 'tsconfig.desktop.json',
     'clean.mjs', 'README.md', 'LICENSE', ...nativeFiles.map(name => 'native/' + name)]) {
     cpSync(join(sdk, name), join(source, name))
