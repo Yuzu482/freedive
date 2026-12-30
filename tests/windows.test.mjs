@@ -18,6 +18,16 @@ function snapshot(id='old',extra={}){
     elements_complete:false,elements:[{element_index:0,element_token:id+':0',role:'CheckBox',selected:false,
       label:'网格',enabled:true,actions:['toggle'],frame:{x:5,y:8,w:20,h:18},...extra}]}
 }
+test('read-only UIA elements keep their labels and expose no actions',()=>{
+  for(const [role,expected] of [['Text','AXStaticText'],['Pane','AXGroup'],['ListItem','AXRow']]){
+    const label=`Read-only ${role}`
+    const raw=snapshot('read',{role,label,actions:[],selected:undefined})
+    const [element]=fromUIA(raw).elements
+    assert.equal(element.role,expected)
+    assert.equal(element.label,label)
+    assert.deepEqual(element.actions,[])
+  }
+})
 test('UIA toggle passes through actual command preflight with a fresh token and verified readback',()=>{
   const raw=snapshot()
   const task=new ControlTask({pid:67,window_id:171},{task:'勾选 网格',allow:()=>true})
